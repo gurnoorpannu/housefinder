@@ -5,21 +5,22 @@ never confirm a must-have or appear as a fact.
 """
 import httpx
 
-from app import db
+from app import db, llm
 from app.config import settings
 from app.trace import step
 
 
 def _fetch(text: str) -> list[float]:
-    r = httpx.post(settings.llm_base_url.rstrip("/") + "/embeddings", timeout=8,
-                   headers={"Authorization": f"Bearer {settings.llm_api_key}"},
+    service = llm.services()[-1]           # the backup if there is one: Groq has no embeddings
+    r = httpx.post(service.base_url.rstrip("/") + "/embeddings", timeout=8,
+                   headers={"Authorization": f"Bearer {service.api_key}"},
                    json={"model": settings.embedding_model, "input": text})
     r.raise_for_status()
     return r.json()["data"][0]["embedding"]
 
 
 def enabled() -> bool:
-    return bool(settings.llm_api_key)
+    return bool(settings.llm_api_key and settings.embedding_model)
 
 
 def embed_listing(listing_id: int) -> None:

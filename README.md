@@ -1,7 +1,7 @@
 # House Finder
 
 An agent that helps home buyers in India. You type "3BHK in Mohali under 90 lakh, not ground floor, near a school".
-It finds matching homes, shows the proof for every fact, says what is missing, asks the broker **after you approve**,
+It searches the internet for real homes, shows the proof for every fact, says what is missing, asks the broker **after you approve**,
 then recommends one home and says why the others lost.
 
 **Main rule: the AI proposes, normal code verifies.** Nothing the AI says is shown until code has found the same value at
@@ -33,8 +33,9 @@ background worker.
 It works without any keys: simple text rules replace the AI, and the page says so. For the full version, put these in `.env`
 and restart:
 
-- `LLM_API_KEY`: a Gemini key
-- `FIRECRAWL_API_KEY`: a Firecrawl key
+- `FIRECRAWL_API_KEY`: a Firecrawl key. It finds the homes on the internet; without it only pasted homes are known.
+- `LLM_API_KEY`: a Groq key, the main AI
+- `LLM_BACKUP_API_KEY`: a Gemini key, asked only when Groq is busy or out of quota (optional)
 
 Tests and evals (the database must be running):
 
@@ -52,13 +53,13 @@ uv run python -m evals.run
 flowchart TB
   user([Home buyer])
   subgraph Q[Query plane: seconds]
-    intent[Intent<br/>text to checked requirements] --> store_search[Retrieval<br/>SQL filter on must-haves]
-    store_search -->|fewer than 5 fresh| agent[Agent loop<br/>max 6 steps, 2 searches]
+    intent[Intent<br/>text to checked requirements] --> agent[Search the internet, every time<br/>AI may choose one more search]
+    facts --> store_search[Retrieval<br/>SQL filter on must-haves]
     store_search --> verifier[Verifier<br/>confirmed / unknown / contradicted]
     verifier --> rank[Rank and recommend]
   end
   subgraph D[Data plane: background]
-    web[Web search text] --> docs[(documents)]
+    web[Firecrawl<br/>real listings, result text only] --> docs[(documents)]
     paste[Pasted broker messages<br/>and listings] --> docs
     docs --> events[(events queue)] --> reader[Reader<br/>AI proposes, code checks quotes]
     reader --> resolver[Resolver<br/>merges duplicates] --> facts[(facts and listings)]
@@ -71,7 +72,6 @@ flowchart TB
   user --> intent
   user --> paste
   agent --> web
-  facts --> store_search
   rank --> user
   rank -->|what is unknown| plan
   answers --> events
@@ -83,7 +83,7 @@ Two processes run: the web app (`app/main.py`) and the worker (`app/worker.py`).
 |---|---|
 | `main.py`, `chat.py` | Web API; one buyer message from start to finish |
 | `intent.py`, `models.py` | Buyer's text to checked requirements; the shapes the AI must return |
-| `agent.py`, `retrieve.py`, `verify.py`, `rank.py` | The agent loop; SQL filter; must-have checks; order and reasons |
+| `agent.py`, `retrieve.py`, `verify.py`, `rank.py` | Internet search; SQL filter; must-have checks; order and reasons |
 | `connectors.py`, `web_search.py` | Where text comes from; Firecrawl with cache and rate limit |
 | `extract.py`, `proof.py`, `parse.py` | Text to houses; the proof check; reading Indian prices, floors and areas |
 | `store.py`, `ingest.py`, `resolver.py`, `events.py` | Facts; saving; merging duplicates; the queue |
@@ -112,9 +112,10 @@ All 15 homes are made up. Reports: [rules.md](evals/results/rules.md), [rules_ho
 ## What is simulated or untested
 
 - **Broker calls are simulated.** You play the broker on `/broker`. No phone is used, and the pages say so.
-- **Gemini and Twilio were tested only with fakes**, never with the real services.
-- **Firecrawl was tested for real** on 23 December 2026: 4 searches (Mohali, Pune, Bengaluru, Noida), about 3 seconds each, in no-AI mode.
-  They gave 17 homes. Each was compared by eye with its source text: none mixed two homes, and two smaller misreadings were fixed.
+- **Twilio was tested only with a fake**, never with the real service.
+- **Internet search and the AI were tested for real** on 23 December 2026: 4 requests (Mohali, Pune, Bengaluru, Noida) gave 23 homes.
+  Each was compared by eye with its source text and none mixed two homes. Times: 3.2, 16.5, 17.1 and 5.6 seconds. The two slow ones came
+  after the free Groq limit for that minute was used up. After that, the second search was made to stop earlier.
 - **`docker compose up` was not run on the build machine**, which had no Docker. The app was tested on Postgres 16 with pgvector.
   The image in `docker-compose.yml` is Postgres 17 and has an Apple silicon version.
 - `samples/`, `evals/` and `tests/fixtures/` hold made-up homes.
@@ -134,7 +135,9 @@ All 15 homes are made up. Reports: [rules.md](evals/results/rules.md), [rules_ho
 - "Last seen" is when we saw the text, not proof that the home is still for sale.
 - If the AI misreads a requirement, the results follow the misreading. That is why the page shows "How I understood you".
 - Two identical flats in one building, sent by different brokers without floors, would be merged. "Separate them" undoes it.
-- 15 seconds is a target, not a guarantee: no new search starts after 10 seconds, but a slow AI answer can still take longer.
+- 15 seconds is a target, not a guarantee: no second search starts after 6 seconds, but a slow answer can still take longer.
+- Free AI plans are small. Groq allowed 100 questions a day and 8,000 tokens a minute, and one house search needs about 3 questions.
+  When both AIs refuse, the simple rules answer and the trace says so.
 - There is no login. The app answers only on this computer.
 - `schema.sql` creates tables but does not change existing ones. After editing it: `docker compose down -v` (this deletes all data).
 - Real calls need a check of Twilio's and India's calling rules first.

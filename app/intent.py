@@ -11,8 +11,8 @@ from app.trace import step
 
 PROMPT = """You turn an Indian home buyer's message into search requirements. The message may be Hinglish.
 Rules:
-- must_have: city, BHK, budget, area, floor limits, and features the buyer calls compulsory ("must", "zaroori").
-- nice_to_have.features: other wishes that match the feature list, such as "near a school".
+- must_have: city, localities (every area, sector or society the buyer wants to live in, e.g. "wakad"), BHK, budget, area, floor limits, and features the buyer calls compulsory ("must", "zaroori").
+- nice_to_have.features: every other wish that matches the feature list. "near a school" alone is a wish, not compulsory.
 - nice_to_have.wishes: vague wishes in the buyer's own words, such as "peaceful area".
 - Money is in rupees: 90 lakh = 9000000, 1.2 crore = 12000000.
 - Never guess. If the city or budget is not stated, leave it empty.
@@ -60,6 +60,9 @@ def ground(intent: Intent, said: str) -> tuple[Intent, list[str]]:
     if bad := [p for p in must.localities if f" {parse.clean_place(p)} " not in spoken]:
         removed.append(f"places {bad}")
         must.localities = [p for p in must.localities if p not in bad]
+    if must.city:        # "Aerocity Mohali" -> "Aerocity", or a listing that says only "Aerocity" would not match
+        short = [re.sub(rf"[\s,]+{re.escape(must.city)}$", "", p, flags=re.I) for p in must.localities]
+        must.localities = [p for p in short if p.lower() != must.city.lower()]
     if (must.not_ground_floor or must.min_floor is not None or must.max_floor is not None) \
             and not re.search(r"floor|manzil|ground|mala|upar|neeche", said, re.I):
         removed.append("floor limit")
@@ -68,7 +71,10 @@ def ground(intent: Intent, said: str) -> tuple[Intent, list[str]]:
         if bad := [f for f in group.features if not re.search(rules.ASKED[f], said, re.I)]:
             removed.append(f"features {bad}")
             group.features = [f for f in group.features if f not in bad]
-    intent.nice_to_have.features = [f for f in intent.nice_to_have.features if f not in must.features]
+    # A wish must not hide good houses: a feature is compulsory only if the buyer used a word like "must".
+    wishes = [f for f in must.features if not rules.called_compulsory(f, said)]
+    must.features = [f for f in must.features if f not in wishes]
+    intent.nice_to_have.features = [f for f in dict.fromkeys(intent.nice_to_have.features + wishes) if f not in must.features]
     if intent.any_budget and not rules.ANY_BUDGET.search(said):
         intent.any_budget = False
     # Decided by code, never by the AI: do we have enough to search?

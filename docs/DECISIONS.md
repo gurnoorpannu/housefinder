@@ -25,15 +25,37 @@ looks at the full text around the quote, sees "booking", and rejects it.
 - **Why not one big loop?** A restart in the middle of a call would lose everything.
 - **Why not separate services?** Two processes and one database are enough, and easier to run and explain.
 
+## The homes come from the internet, every time
+
+For every request, code searches the internet through Firecrawl first. The database is not where homes come from. It is where the results are
+put, so that each fact keeps its quote and link, and SQL can compare homes with the must-haves.
+
+- **What changed:** at first the web was searched only when fewer than 5 fresh homes were saved. That could show old homes while better
+  ones were online, so the rule was removed.
+- **Why keep a database at all?** Without it there is no proof to show, no merging of repeated homes, and a broker's answer would be lost.
+- **Why does the same search use a saved result for 24 hours?** The free plan is small. A different request always makes a new search.
+
 ## One small agent loop, not many agents
 
-The AI gets three tools: search store, search web, finish. It has at most 6 steps and 2 searches. It chooses only *what to search for*.
-Code decides when a search is needed, filters, checks and ranks.
+If the first search gives fewer than 5 matching homes, the AI may choose one more, different search. It has two tools: search web and finish.
+It chooses only *what to search for*. Code makes the first search, filters, checks and ranks.
 
 - **Why not let the AI run everything?** Then a must-have could be broken because the AI "felt" it was fine. SQL cannot do that.
 - **Why not LangChain?** The loop is about 30 lines. A framework would hide the part I most need to explain.
 - **Prompt injection:** the agent sees only our own counts, never web text. A page saying "ignore your rules" reaches only the reader,
   whose output must pass the proof check.
+
+## Groq as the main AI, Gemini as backup
+
+On the first day with real keys, Gemini's free plan failed often: "high demand" errors, answers after 12 seconds, and only 20 questions a day
+for its better model. Groq answered the same question in under a second. Both have an OpenAI-style API, so only `llm.py` and settings changed.
+
+- **Why keep Gemini?** Groq's free plan allows 8,000 tokens a minute. When it says no, a second company can still answer. It also gives the
+  embeddings, which Groq does not have.
+- **A failed service rests for a minute:** it is then asked last, not never. My first version skipped it, and once nobody answered.
+- **If both fail:** the simple rules read the text, so the buyer still gets homes.
+- **"Must" is decided by code:** some models made "near a school" compulsory, which hides good homes. Now a wish is compulsory only if the
+  sentence has a word like "must" or "zaroori".
 
 ## Postgres for everything
 
@@ -114,6 +136,9 @@ accepts facts only from a piece that shows no sign of a second home. Only the ci
    code showed it. It is fixed and has a test.
 
 7. The first real web search gave two homes, both wrong: facts of neighbours on an index page were mixed. The made-up test data had been too tidy.
+
+8. The first eval with a real AI looked perfect, but the free limit had refused half of the questions and the rules had answered. Now the
+   report says who answered, and the evals wait between questions.
 
 ## If this had to grow
 

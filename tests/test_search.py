@@ -92,40 +92,35 @@ def test_firecrawl_is_never_asked_to_open_pages(monkeypatch):
     assert "scrapeOptions" not in sent and sent["highlights"] is False
 
 
-def test_agent_searches_when_the_store_is_empty(ai, saved_search):
+def test_first_search_is_done_by_code_and_the_second_by_the_ai(ai, saved_search):
     queries = saved_search()
     house = {"document": 1, "block": "3 BHK Flat for Sale in Sector 70, Mohali - ₹85 Lakh\n1650 sq ft super built-up, 3rd floor of 6 floors in Palm Heights.",
              "claims": [{"field": "bhk", "value": 3, "quote": "3 BHK"}, {"field": "city", "value": "Mohali", "quote": "Mohali"},
                         {"field": "locality", "value": "Sector 70", "quote": "Sector 70"},
                         {"field": "floor", "value": 3, "quote": "3rd floor"},
                         {"field": "price_inr", "value": 8500000, "quote": "₹85 Lakh"}]}
-    fake = ai(("search_web", {"query": "3 BHK flat for sale Sector 70 Mohali"}), {"houses": [house]}, ("finish", {}))
+    fake = ai({"houses": [house]}, ("search_web", {"query": "3 BHK flat for sale Sector 70 Mohali"}))
     assert agent.find_houses(WANT, time.monotonic()) == []
-    assert queries == ["3 BHK flat for sale Sector 70 Mohali"]
+    assert queries == [agent.default_query(WANT), "3 BHK flat for sale Sector 70 Mohali"]
     [found] = retrieve.matching_houses(WANT)
     assert found["price_inr"] == 8500000 and not any(c["status"] != "confirmed" for c in found["checks"])
     # Web text goes to the reader only. The agent sees counts, so a page cannot give it orders.
-    assert "Ignore all previous" not in str(fake.sent[2]) and "Shemrock" not in str(fake.sent[2])
+    assert "Ignore all previous" not in str(fake.sent[1]) and "Shemrock" not in str(fake.sent[1])
 
 
 def test_agent_stops_at_the_search_limit(ai, saved_search):
     queries = saved_search()
-    script = []
-    for i in range(5):
-        script.append(("search_web", {"query": f"query {i}"}))
-        if i == 0:
-            script.append({"houses": []})       # later results are the same documents, already read
-    ai(*script, ("finish", {}))
+    ai({"houses": []}, *[("search_web", {"query": f"query {i}"}) for i in range(5)])
     agent.find_houses(WANT, time.monotonic())
     assert len(queries) == MAX_WEB_SEARCHES
 
 
-def test_no_web_search_when_store_has_enough(saved_search):
+def test_the_internet_is_searched_even_when_homes_are_saved(saved_search):
     queries = saved_search()
     for i in range(5):
         add(str(i), city="Mohali", bhk=3, price_inr=8000000 + i, floor=2)
     agent.find_houses(WANT, time.monotonic())
-    assert queries == []
+    assert queries == [agent.default_query(WANT)]        # one search; no second one is needed
 
 
 def test_without_any_keys_the_user_is_told(monkeypatch):

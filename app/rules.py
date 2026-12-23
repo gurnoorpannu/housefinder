@@ -19,7 +19,7 @@ _BUILDING = re.compile(r"\b((?:(?!(?:bhk|flats?|in|at|for|near|the|available|sal
                        r"gardens?|court|castle|vista))\b", re.I)
 _COUNT = {"ek": 1.0, "one": 1.0, "do": 2.0, "two": 2.0, "teen": 3.0, "three": 3.0, "char": 4.0, "chaar": 4.0, "four": 4.0}
 _ROOMS = re.compile(rf"\b(\d|{'|'.join(_COUNT)})\s+(?:kamre|kamra|kamron|rooms?|bed\s*rooms?|bhk)\b", re.I)
-_MUST = re.compile(r"\b(?:must|compulsory|zaroori|zaruri|necessary|need|has to|chahiye hi|only)\b", re.I)
+_MUST = re.compile(r"\b(?:must|compulsory|mandatory|required|essential|zaroori|zaruri|jaruri|necessary|need|has to|chahiye hi|only)\b", re.I)
 # Words a buyer uses for each feature (looser than what a listing must say as proof).
 ASKED = {"near_school": r"school", "near_metro": r"metro", "near_hospital": r"hospital", "near_park": r"\bparks?\b|garden",
          "near_market": r"market|bazaar", "parking": r"parking|gaadi|gadi|\bcar\b", "lift": r"\blift\b|elevator",
@@ -28,6 +28,11 @@ ASKED = {"near_school": r"school", "near_metro": r"metro", "near_hospital": r"ho
          "pet_friendly": r"\bpets?\b|\bdogs?\b|\bcats?\b"}
 ANY_BUDGET = re.compile(r"any budget|no (?:budget )?limit|budget (?:is )?no|budget ki (?:koi )?(?:tension|chinta)|budget doesn'?t matter|"
                         r"koi (?:bhi )?(?:budget|limit)", re.I)
+
+
+def called_compulsory(feature: str, said: str) -> bool:
+    """Did a sentence about this feature hold a word like "must" or "zaroori"?"""
+    return any(re.search(ASKED[feature], s, re.I) and _MUST.search(s) for s in re.split(r"[.;\n]", said))
 
 
 def places(text: str) -> list[re.Match]:

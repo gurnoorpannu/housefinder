@@ -1,4 +1,4 @@
-"""The AI client: Gemini through its OpenAI-compatible API, using plain HTTP.
+"""The AI client: Groq, with Gemini as backup. Both have an OpenAI-style API, so this is plain HTTP.
 
 Only this file talks to the AI. Tests replace `_post` with scripted replies.
 """
@@ -14,6 +14,9 @@ from app.config import settings
 from app.trace import Step
 
 
+BUSY = (429, 500, 502, 503)
+
+
 class LLMError(Exception):
     """The AI could not be reached or gave an unusable answer."""
 
@@ -25,18 +28,34 @@ class Reply:
     message: dict = field(default_factory=dict)              # the raw message, to send back in a loop
 
 
-class LLM:
-    timeout = 12.0
+@dataclass(frozen=True)
+class Service:
+    name: str            # "main" or "backup"
+    base_url: str
+    api_key: str = field(repr=False)
+    model: str = ""
 
-    def _post(self, payload: dict) -> dict:
-        r = httpx.post(settings.llm_base_url.rstrip("/") + "/chat/completions", json=payload, timeout=self.timeout,
-                       headers={"Authorization": f"Bearer {settings.llm_api_key}"})
+
+def services() -> list[Service]:
+    s = settings
+    out = [Service("main", s.llm_base_url, s.llm_api_key, s.llm_model)]
+    if s.llm_backup_api_key:
+        out.append(Service("backup", s.llm_backup_base_url, s.llm_backup_api_key, s.llm_backup_model))
+    return out
+
+
+class LLM:
+    timeout = 7.0          # seconds for one question
+
+    def _post(self, payload: dict, service: Service) -> dict:
+        r = httpx.post(service.base_url.rstrip("/") + "/chat/completions", json=payload, timeout=self.timeout,
+                       headers={"Authorization": f"Bearer {service.api_key}"})
         r.raise_for_status()
         return r.json()
 
     def chat(self, messages: list[dict], step: Step, tools: list[dict] | None = None,
              schema: type[BaseModel] | None = None) -> Reply:
-        payload: dict = {"model": settings.llm_model, "messages": messages}
+        payload: dict = {"messages": messages}
         if settings.llm_reasoning_effort:
             payload["reasoning_effort"] = settings.llm_reasoning_effort
         if tools:
@@ -55,27 +74,47 @@ class LLM:
                      for c in message.get("tool_calls") or []]
         except (KeyError, IndexError, TypeError, ValueError) as e:
             raise LLMError(f"unexpected reply shape: {type(e).__name__}") from e
-        return Reply(message.get("content") or "", calls, message)
+        # Extra keys (such as Groq's "reasoning") are dropped, because another service may refuse them.
+        return Reply(message.get("content") or "", calls, {k: message[k] for k in ("role", "content", "tool_calls") if k in message})
 
     def _send(self, payload: dict, step: Step) -> dict:
-        """One retry for a busy server. If the server refuses the schema option, ask in words instead."""
-        for attempt in (1, 2):
+        """Ask the main AI. If it is busy or slow, ask the backup, then the first one again.
+
+        A service that failed rests for a minute: until then it is asked last, not first.
+        """
+        started, order = time.monotonic(), sorted(services(), key=lambda s: _rests_until.get(s.name, 0.0) > time.monotonic())
+        problem = ""
+        for turn, service in enumerate([*order, order[0]]):
+            if problem and time.monotonic() - started > self.timeout:
+                break                                            # the buyer is waiting
+            if turn == len(order):
+                time.sleep(1)
             try:
-                return self._post(payload)
+                reply = self._ask(payload | {"model": service.model}, service, step)
+                step.note(model=service.model, **({"backup_ai": True} if service.name == "backup" else {}))
+                return reply
             except httpx.HTTPStatusError as e:
                 code = e.response.status_code
-                if code == 400 and "response_format" in payload and attempt == 1:
-                    schema = payload.pop("response_format")["json_schema"]["schema"]
-                    payload["messages"] = payload["messages"] + [
-                        {"role": "user", "content": "Reply with JSON only, matching this schema:\n" + json.dumps(schema)}]
-                    step.note(schema_sent_in_words=True)
-                elif code in (429, 500, 502, 503) and attempt == 1:
-                    time.sleep(1)
-                else:
-                    raise LLMError(f"the AI service answered with error {code}") from e
+                problem = f"the AI service answered with error {code}"
+                if code not in BUSY and len(order) == 1:
+                    break
             except httpx.HTTPError as e:
-                raise LLMError(f"could not reach the AI service ({type(e).__name__})") from e
-        raise LLMError("the AI service is busy")
+                problem = f"could not reach the AI service ({type(e).__name__})"
+            step.note(**{f"{service.name}_ai_problem": problem})
+            _rests_until[service.name] = time.monotonic() + 60
+        raise LLMError(problem)
+
+    def _ask(self, payload: dict, service: Service, step: Step) -> dict:
+        """One question. If the server refuses the schema option, ask for the same shape in words."""
+        try:
+            return self._post(payload, service)
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code != 400 or "response_format" not in payload:
+                raise
+        schema = payload["response_format"]["json_schema"]["schema"]
+        step.note(schema_sent_in_words=True)
+        return self._post({k: v for k, v in payload.items() if k != "response_format"} | {"messages": payload["messages"] + [
+            {"role": "user", "content": "Reply with JSON only, matching this schema:\n" + json.dumps(schema)}]}, service)
 
     def structured(self, system: str, user: str, shape: type[BaseModel], step: Step):
         """Ask for JSON in a fixed shape. If the shape is wrong, show the AI the error once."""
@@ -94,12 +133,14 @@ class LLM:
 
 
 _fake: LLM | None = None
+_rests_until: dict[str, float] = {}      # service name -> after a failure it is asked last until this time
 
 
 def use(llm: LLM | None) -> None:
     """Tests put their scripted AI here."""
     global _fake
     _fake = llm
+    _rests_until.clear()
 
 
 def current() -> LLM | None:

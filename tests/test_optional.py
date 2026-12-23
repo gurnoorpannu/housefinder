@@ -2,14 +2,17 @@
 import base64
 import hashlib
 import hmac
+import time
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import calls, chat, connectors, db, embeddings, events, providers, twilio_call
+from app import agent, calls, chat, connectors, db, embeddings, events, intent, llm, providers, retrieve, twilio_call
 from app.config import settings
 from app.main import app
+from app.models import Intent
+from app.trace import Step
 
 A = "3 BHK Rose Towers Sector 82 Mohali, 1500 sq ft, 2nd floor, 80 lakh, quiet lane. Call 9876543210"
 B = "3 BHK Palm Heights Sector 70 Mohali, 1650 sq ft, 3rd floor, 80 lakh, on the highway. Call 9811122233"
@@ -130,3 +133,67 @@ def test_public_address_reaches_only_the_twilio_page():
 
 def test_simulated_is_the_default():
     assert isinstance(providers.get("simulated"), providers.SimulatedCall) and settings.call_provider == "simulated"
+
+
+# ---------- when the main AI model is busy (found on the first day with a real key) ----------
+
+def _error(code):
+    request = httpx.Request("POST", "https://ai.test")
+    return httpx.HTTPStatusError("busy", request=request, response=httpx.Response(code, request=request))
+
+
+@pytest.fixture
+def two_services(monkeypatch):
+    monkeypatch.setattr(settings, "llm_backup_api_key", "test-only")
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    return settings.llm_model, settings.llm_backup_model
+
+
+@pytest.mark.parametrize("problem", [_error(503), _error(429), _error(401), httpx.ReadTimeout("slow")])
+def test_backup_answers_when_the_main_ai_cannot(ai, two_services, problem):
+    main, backup = two_services
+    fake, s = ai(problem, "first", "second"), Step()
+    assert [fake.chat([], s).text, fake.chat([], s).text] == ["first", "second"]
+    assert [p["model"] for p in fake.sent] == [main, backup, backup]       # the main one rests after a failure
+    assert s.detail["model"] == backup
+
+
+def test_a_resting_ai_is_still_asked_when_the_other_one_fails(ai, two_services):
+    """Seen for real: the main AI was busy once, the backup had no quota left, and nobody answered."""
+    main, backup = two_services
+    fake = ai(_error(503), "first", _error(429), "second")
+    assert [fake.chat([], Step()).text, fake.chat([], Step()).text] == ["first", "second"]
+    assert [p["model"] for p in fake.sent] == [main, backup, backup, main]
+
+
+def test_without_a_backup_a_busy_ai_is_asked_twice_but_a_refused_key_once(ai, monkeypatch):
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    assert ai(_error(503), "ok").chat([], Step()).text == "ok"
+    fake = ai(_error(401))
+    with pytest.raises(llm.LLMError):
+        fake.chat([], Step())
+    assert len(fake.sent) == 1
+
+
+def test_a_waiting_buyer_gets_homes_even_when_the_ai_is_down(ai, saved_search):
+    saved_search()
+    ai(*[httpx.ConnectError("down")] * 10)
+    want = Intent.model_validate({"must_have": {"city": "Mohali", "bhk": [3], "max_price_inr": 9000000}})
+    agent.find_houses(want, time.monotonic())
+    assert retrieve.matching_houses(want)
+
+
+@pytest.mark.parametrize("text, must, nice", [
+    ("3BHK in Mohali under 90 lakh, near a school", [], ["near_school"]),
+    ("3BHK in Mohali under 90 lakh. School zaroori hai", ["near_school"], []),
+])
+def test_the_ai_cannot_make_a_wish_compulsory(ai, text, must, nice):
+    ai({"must_have": {"city": "Mohali", "bhk": [3], "max_price_inr": 9000000, "features": ["near_school"]}})
+    got, _ = intent.understand(text, [], None)
+    assert (got.must_have.features, got.nice_to_have.features) == (must, nice)
+
+
+def test_the_city_name_is_not_part_of_the_area(ai):
+    ai({"must_have": {"city": "Mohali", "localities": ["Sector 82", "Aerocity Mohali", "Mohali"], "max_price_inr": 9500000}})
+    got, _ = intent.understand("home in Sector 82 or Aerocity Mohali, max 95 lakh", [], None)
+    assert got.must_have.localities == ["Sector 82", "Aerocity"]

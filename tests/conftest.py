@@ -8,7 +8,7 @@ import pytest
 
 BASE = os.getenv("TEST_DATABASE_SERVER", "postgresql://housefinder:housefinder@127.0.0.1:5433")
 os.environ["DATABASE_URL"] = f"{BASE}/housefinder_test"
-for name in ("LLM_API_KEY", "FIRECRAWL_API_KEY", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "ALLOWED_TEST_NUMBERS"):
+for name in ("LLM_API_KEY", "LLM_BACKUP_API_KEY", "FIRECRAWL_API_KEY", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "ALLOWED_TEST_NUMBERS"):
     os.environ[name] = ""          # set before app.config loads .env, so real keys are never used
 os.environ["CALL_PROVIDER"] = "simulated"
 
@@ -42,7 +42,7 @@ class ScriptedAI(llm.LLM):
     def __init__(self, *replies):
         self.replies, self.sent = list(replies), []
 
-    def _post(self, payload: dict) -> dict:
+    def _post(self, payload: dict, service: llm.Service) -> dict:
         self.sent.append(payload)
         assert self.replies, "the scripted AI was asked more often than expected"
         reply = self.replies.pop(0)

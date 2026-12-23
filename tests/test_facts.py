@@ -108,8 +108,19 @@ def test_ai_gets_one_chance_to_fix_a_wrong_shape(ai):
 def test_rules_take_over_when_the_ai_is_down(ai):
     import httpx
     down = httpx.ConnectError("down")
-    ai(down)
+    ai(down, down)            # the main model and the backup
     got, notes = intent.understand("3bhk mohali 90 lakh tak, ground floor nahi chahiye", [], None)
     assert got.must_have == Intent.model_validate({"must_have": {
         "city": "Mohali", "bhk": [3], "max_price_inr": 9000000, "not_ground_floor": True}}).must_have
     assert "simple text rules" in notes[0]
+
+
+def test_a_sold_house_is_kept_as_sold(ai):
+    """The first real AI run left out a house marked SOLD OUT, so the app would never learn that it is gone."""
+    assert "sold" in extract.PROMPT
+    text = "Daisy Court Sector 82 Mohali 3 BHK 80 lakh. SOLD OUT"
+    ai({"houses": [{"document": 1, "block": text, "claims": [
+        {"field": "bhk", "value": 3, "quote": "3 BHK"}, {"field": "price_inr", "value": 8000000, "quote": "80 lakh"},
+        {"field": "building", "value": "Daisy Court", "quote": "Daisy Court"}, {"field": "available", "value": False, "quote": "SOLD OUT"}]}]})
+    [facts] = extract.houses_in([{"id": 1, "source_type": "broker_message", "masked_text": text}])[1]
+    assert {"field": "available", "value": False, "quote": "SOLD OUT"} in facts

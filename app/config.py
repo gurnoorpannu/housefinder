@@ -16,10 +16,13 @@ def _numbers() -> frozenset[str]:
 class Settings:
     database_url: str = os.getenv(
         "DATABASE_URL", "postgresql://housefinder:housefinder@127.0.0.1:5433/housefinder")
+    # Main AI (Groq) and a backup from another company (Gemini). Both speak the same OpenAI-style API.
     llm_api_key: str = field(default=os.getenv("LLM_API_KEY", ""), repr=False)
-    llm_base_url: str = os.getenv(
-        "LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
-    llm_model: str = os.getenv("LLM_MODEL", "gemini-helium")
+    llm_base_url: str = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1")
+    llm_model: str = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
+    llm_backup_api_key: str = field(default=os.getenv("LLM_BACKUP_API_KEY", ""), repr=False)     # empty = no backup
+    llm_backup_base_url: str = os.getenv("LLM_BACKUP_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
+    llm_backup_model: str = os.getenv("LLM_BACKUP_MODEL", "gemini-3.5-flash-lite")
     llm_reasoning_effort: str = os.getenv("LLM_REASONING_EFFORT", "low")
     embedding_model: str = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
     firecrawl_api_key: str = field(default=os.getenv("FIRECRAWL_API_KEY", ""), repr=False)
@@ -36,7 +39,7 @@ settings = Settings()
 
 # Limits, in one place so they are easy to find and explain.
 FRESH_HOURS = 24            # a listing seen in this window counts as fresh
-ENOUGH_MATCHES = 5          # fewer fresh matches than this = search the web
+ENOUGH_MATCHES = 5          # fewer matches than this after the first web search = one more search
 MAX_AGENT_STEPS = 6
 MAX_WEB_SEARCHES = 2
-REQUEST_TIME_BUDGET = 10.0  # seconds; after this the agent starts no new step (target total: 15)
+REQUEST_TIME_BUDGET = 6.0   # seconds; after this the agent starts no new step (target total: 15)

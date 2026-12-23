@@ -3,7 +3,7 @@
 
 15 made-up houses go through the real pipeline (queue, reader, checks), then 20 requests are asked.
 Answers are compared with `truth` in houses.json, written by hand, never with our own database.
-Web search is off so that runs can be compared. Uses its own database, housefinder_eval.
+Web search is off so that runs can be compared. Each set has its own database, so both can run at the same time.
 Without LLM_API_KEY it measures the simple text rules, and says so.
 """
 import json
@@ -21,12 +21,14 @@ from app import config
 
 HERE = Path(__file__).parent
 SERVER = config.settings.database_url.rsplit("/", 1)[0]
-config.settings.database_url = f"{SERVER}/housefinder_eval"
+DATABASE = "housefinder_eval" + ("_holdout" if "holdout" in sys.argv else "")
+config.settings.database_url = f"{SERVER}/{DATABASE}"
 config.settings.firecrawl_api_key = ""
 
 from app import chat, connectors, db, events, llm  # noqa: E402
 from app.models import Intent  # noqa: E402
 
+AI_CALLS_PER_MINUTE = 6        # free plans allow little; over the limit the rules would answer and the AI would not be measured
 EMPTY = Intent().must_have.model_dump()
 
 
@@ -60,26 +62,55 @@ def load_houses(houses: list[dict]) -> dict[int, dict]:
     return {p["id"]: by_doc[p["document_id"]] for p in pairs}
 
 
+class PacedAI(llm.LLM):
+    """The real AI, asked no faster than the free plan allows. The waiting is left out of the measured times."""
+    waited, _next = 0.0, 0.0
+
+    def _post(self, payload: dict, service: llm.Service) -> dict:
+        pause = max(0.0, PacedAI._next - time.monotonic())
+        time.sleep(pause)
+        PacedAI.waited += pause
+        PacedAI._next = time.monotonic() + 60 / AI_CALLS_PER_MINUTE
+        return super()._post(payload, service)
+
+
+def ask_app(ask: dict) -> tuple[dict, list[float]]:
+    """Send the messages of one request, in order. Returns the last answer and the time of each message."""
+    chat_id, times, result = None, [], {}
+    for text in ask["say"]:
+        start, waited = time.perf_counter(), PacedAI.waited
+        result = chat.results(chat.handle_message(text, chat_id))
+        times.append(time.perf_counter() - start - (PacedAI.waited - waited))
+        chat_id = result["chat_id"]
+    return result, times
+
+
+def who_answered() -> str:
+    """The main model, the backup model or the rules? Counted from the trace of every step that uses the AI."""
+    n = db.row("""SELECT count(*) AS steps, count(*) FILTER (WHERE detail ? 'backup_ai') AS backup,
+                         count(*) FILTER (WHERE error IS NOT NULL OR detail ? 'ai_failed') AS failed
+                  FROM trace_steps WHERE name IN ('understand request', 'read houses from text', 'agent decides')""")
+    return (f"{n['steps']} AI steps: {n['steps'] - n['backup'] - n['failed']} by {config.settings.llm_model}, {n['backup']} by the backup"
+            f" {config.settings.llm_backup_model}, {n['failed']} failed (then rules or a retry)")
+
+
 def main() -> None:
     houses = json.loads((HERE / "houses.json").read_text())
     held_out = "holdout" in sys.argv
     asks = json.loads((HERE / ("holdout.json" if held_out else "requests.json")).read_text())
     with psycopg.connect(f"{SERVER}/postgres", autocommit=True) as conn:
-        conn.execute("DROP DATABASE IF EXISTS housefinder_eval WITH (FORCE)")
-        conn.execute("CREATE DATABASE housefinder_eval")
+        conn.execute(f"DROP DATABASE IF EXISTS {DATABASE} WITH (FORCE)")
+        conn.execute(f"CREATE DATABASE {DATABASE}")
     db.apply_schema()
+    if llm.current():
+        llm.use(PacedAI())
     known = load_houses(houses)
 
     fields_right = fields_all = pairs_right = pairs_all = violations = shown_all = claims = unsourced = asked_right = asked_all = 0
     times, failures = [], []
-    for ask in asks:
-        chat_id = None
-        for text in ask["say"]:
-            start = time.perf_counter()
-            request_id = chat.handle_message(text, chat_id)
-            result = chat.results(request_id)
-            times.append(time.perf_counter() - start)
-            chat_id = result["chat_id"]
+    answers = [ask_app(ask) for ask in asks]
+    for ask, (result, took) in zip(asks, answers):
+        times += took
         got = result["intent"]
         problems = []
         if "ask" in ask:
@@ -127,11 +158,11 @@ def main() -> None:
         "SELECT field, value FROM facts WHERE listing_id = %s", (i,))
         if f["field"] in h["truth"] and f["value"] != h["truth"][f["field"]]]
     reader = f"AI ({config.settings.llm_model})" if llm.current() else "simple text rules (no LLM_API_KEY, so the AI was NOT measured)"
-    slow = db.row("SELECT count(*) AS n FROM traces WHERE kind = 'request' AND finished_at - started_at > interval '15 seconds'")["n"]
+    slow = sum(t > 15 for t in times)
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=HERE).stdout.strip()
     lines = [
         f"# Eval report, {date.today()}" + (" (held-out requests)" if held_out else ""), "",
-        f"- Read by: **{reader}**", f"- Code: after commit {commit or 'unknown'}",
+        f"- Read by: **{reader}**", *([f"- {who_answered()}"] if llm.current() else []), f"- Code: after commit {commit or 'unknown'}",
         f"- Data: {len(houses)} made-up houses, {len(asks)} requests. Web search was off.", "",
         "| Measure | Result | Target |", "|---|---|---|",
         f"| Houses rightly shown or hidden (filter accuracy) | {pairs_right}/{pairs_all} = {pairs_right / pairs_all:.1%} | |",

@@ -29,7 +29,7 @@ def handle_message(text: str, chat_id: str | None = None) -> int:
                 if note := embeddings.save_wishes(request_id, wants.nice_to_have.wishes):
                     notes.append(note)
             if not llm.current():
-                notes.insert(0, "No-AI mode: there is no LLM_API_KEY in .env, so simple text rules are used instead of Gemini.")
+                notes.insert(0, "No-AI mode: there is no LLM_API_KEY in .env, so simple text rules are used instead of the AI.")
             db.run("UPDATE requests SET intent = %s, status = %s, question = %s, notes = %s WHERE id = %s",
                    (db.Jsonb(wants.model_dump()), "needs_answer" if question else "ready", question, db.Jsonb(notes), request_id))
         except Exception:

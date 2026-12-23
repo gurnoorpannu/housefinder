@@ -2,7 +2,7 @@
 from app import db, embeddings, events, extract, resolver, store
 
 
-def read_documents(document_ids: list[int]) -> list[int]:
+def read_documents(document_ids: list[int], buyer_waiting: bool = False) -> list[int]:
     """Read documents that were not read yet. Returns the ids of the houses saved.
 
     Safe to call twice for the same document: the row lock plus processed_at make sure
@@ -11,7 +11,7 @@ def read_documents(document_ids: list[int]) -> list[int]:
     docs = db.rows("SELECT * FROM documents WHERE id = ANY(%s) AND processed_at IS NULL ORDER BY id", (document_ids,))
     if not docs:
         return []
-    found, saved = extract.houses_in(docs), []       # slow AI call, so no transaction is open here
+    found, saved = extract.houses_in(docs, buyer_waiting), []       # slow AI call, so no transaction is open here
     for doc in docs:
         with db.tx() as conn:
             claimed = conn.execute(
