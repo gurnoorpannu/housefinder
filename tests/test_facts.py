@@ -124,3 +124,13 @@ def test_a_sold_house_is_kept_as_sold(ai):
         {"field": "building", "value": "Daisy Court", "quote": "Daisy Court"}, {"field": "available", "value": False, "quote": "SOLD OUT"}]}]})
     [facts] = extract.houses_in([{"id": 1, "source_type": "broker_message", "masked_text": text}])[1]
     assert {"field": "available", "value": False, "quote": "SOLD OUT"} in facts
+
+
+def test_city_joined_to_the_locality_is_separated(ai):
+    """Seen in the first Groq eval: with no city, a Mohali home was shown to a buyer in Pune."""
+    text = "Palm Heights Sector 70 Mohali 3 BHK 88 lakh"
+    ai({"houses": [{"document": 1, "block": text, "claims": [
+        {"field": "bhk", "value": 3, "quote": "3 BHK"}, {"field": "price_inr", "value": 8800000, "quote": "88 lakh"},
+        {"field": "locality", "value": "Sector 70 Mohali", "quote": "Sector 70 Mohali"}]}]})
+    [facts] = extract.houses_in([{"id": 1, "source_type": "broker_message", "masked_text": text}])[1]
+    assert {f["field"]: f["value"] for f in facts if f["field"] in ("city", "locality")} == {"city": "Mohali", "locality": "Sector 70"}

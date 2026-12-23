@@ -74,6 +74,20 @@ def web_parts(text: str) -> list[str]:
     return parts
 
 
+def _city_out_of_locality(facts: list[dict]) -> list[dict]:
+    """"Sector 70 Mohali" -> locality "Sector 70" and city "Mohali". The AI often joins them and forgets the city;
+    a home with no city would then show up in searches for every city."""
+    out, has_city = [], any(f["field"] == "city" for f in facts)
+    for f in facts:
+        hits = parse.find_city(f["value"]) if f["field"] == "locality" else []
+        if len(hits) == 1 and hits[0].end == len(f["value"]) and (short := f["value"][:hits[0].start].strip(" ,-")):
+            f = f | {"value": short}
+            if not has_city:
+                out.append({"field": "city", "value": hits[0].value, "quote": f["quote"]})
+        out.append(f)
+    return out
+
+
 def check_house(house, text: str) -> tuple[list[dict], list[dict], str | None]:
     """Returns (facts, rejected claims, reason the whole house was refused)."""
     block = house.block
@@ -94,6 +108,7 @@ def check_house(house, text: str) -> tuple[list[dict], list[dict], str | None]:
             facts.append({"field": claim.field, "value": value, "quote": claim.quote.strip()})
             if claim.field == "area_sqft" and (kind := parse.area_type(claim.quote)):
                 facts.append({"field": "area_type", "value": kind, "quote": claim.quote.strip()})
+    facts = _city_out_of_locality(facts)
     if "bhk" not in seen or not seen & {"price_inr", "area_sqft"} or not seen & {"locality", "building"}:
         return [], rejected, "too little proven information (needs BHK, a price or area, and a locality or building)"
     return facts, rejected, None

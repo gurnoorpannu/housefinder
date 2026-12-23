@@ -93,21 +93,22 @@ Two processes run: the web app (`app/main.py`) and the worker (`app/worker.py`).
 
 ## Eval results
 
-Measured on 23 December 2026 with **the simple rules, not the AI**, because no AI key was available. Web search was off.
-All 15 homes are made up. Reports: [rules.md](evals/results/rules.md), [rules_holdout.md](evals/results/rules_holdout.md).
+Measured on 23 December 2026. All 15 homes are made up and web search was off. Reports: [ai.md](evals/results/ai.md),
+[rules.md](evals/results/rules.md), [rules_holdout.md](evals/results/rules_holdout.md).
 
-| Measure | 20 requests | 10 held-out requests | Target |
-|---|---|---|---|
-| Homes rightly shown or hidden | 255/255 | 129/135 (95.6%) | |
-| Must-have fields understood | 65/65 | 30/34 (88.2%) | |
-| Must-have violations | 0 | **2** | 0 |
-| Claims without a source | 0 | 0 | 0 |
-| Median time per message | 5 ms | 4 ms | under 15 s |
+| Measure | AI (Groq), 20 requests | Rules only, 20 requests | Rules only, 10 held-out | Target |
+|---|---|---|---|---|
+| Homes rightly shown or hidden | 253/255 (99.2%) | 255/255 | 129/135 (95.6%) | |
+| Must-have fields understood | 64/65 (98.5%) | 65/65 | 30/34 (88.2%) | |
+| Must-have violations | **2** | 0 | **2** | 0 |
+| Claims without a source | 0 | 0 | 0 | 0 |
+| Median time per message | 0.7 s | 5 ms | 4 ms | under 15 s |
 
-- The 20 requests were used while building, so that column is flattering. Their first run had 1 violation, since fixed.
-- The held-out requests were never used to improve the code. That column is the honest one.
-- The times say nothing about the 15-second target, because the evals made no AI or web call. With a key, run the evals again:
-  the results go to `evals/results/ai.md`.
+- The rules look better on the 20 requests only because they were tuned on them. The held-out column is the honest one for the rules.
+- All 38 AI steps in the AI run were answered by Groq, none by the backup or the rules. The times leave out internet search.
+- Both AI violations had one cause: the AI wrote "Sector 70 Mohali" as the area and no city, so a Mohali home was shown for Pune. This is
+  fixed and has a test, but the AI run was **not repeated** after the fix, to save the free daily limit.
+- The held-out requests have not been run with the AI yet: `uv run python -m evals.run holdout`.
 
 ## What is simulated or untested
 
