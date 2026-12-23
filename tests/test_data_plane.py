@@ -36,6 +36,12 @@ def test_duplicates_merge_and_the_reason_is_logged():
     assert house["floor"] == 3
 
 
+def test_messy_lower_case_message_still_merges():
+    paste(A)
+    paste("3bhk palm heights sec-70 mohali 1648 sqft super 3rd floor demand 84 lac nego")
+    assert len(houses()) == 1
+
+
 def test_two_flats_in_one_building_do_not_merge():
     paste(A)
     paste(A.replace("3rd floor", "5th floor").replace("9876543210", "9811122233"))

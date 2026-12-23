@@ -35,7 +35,7 @@ def check(claim, question: dict) -> tuple[object, str | None]:
         return None, "the value has the wrong type"
     if field in ("locality", "building", "unit"):
         ok = f" {parse.clean_place(value)} " in f" {parse.clean_place(claim.quote)} "
-        return (value, None) if ok else (None, "the name is not in the answer")
+        return (proof.tidy(field, value), None) if ok else (None, "the name is not in the answer")
     if field == "city":
         value = parse.clean_city(value)
     # A short answer such as "yes" or "3rd" counts only for the question that was asked.

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>House Finder</title><link rel="stylesheet" href="/style.css">
+<title>House Finder</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header><h1>House Finder</h1><span class="soft">Every fact comes with its source. Unknown is shown as unknown.</span></header>
@@ -109,7 +109,7 @@ function callPanel(r) {
   for (const c of r.calls) {
     const seen = c.questions.map(q => q.text);
     const waiting = c.state === "queued" && c.attempts > 0;
-    box.append(el("div", {}, el("h3", {}, "Broker call " + c.id + " ", el("span", { class: "tag " + (c.state === "done" ? "confirmed" : c.state === "failed" ? "contradicted" : "unknown") }, waiting ? "Will try again" : STATE[c.state])),
+    box.append(el("div", { class: "part" }, el("h3", {}, "Broker call " + c.id + " ", el("span", { class: "tag " + (c.state === "done" ? "confirmed" : c.state === "failed" ? "contradicted" : "unknown") }, waiting ? "Will try again" : STATE[c.state])),
       c.provider === "simulated" ? el("p", { class: "soft" }, "Simulated: no real phone is used. You play the broker on the ", el("a", { href: "/broker", target: "_blank" }, "broker page"), ".") : el("p", { class: "note" }, "This is a real phone call."),
       el("ol", {}, seen.map(t => el("li", {}, t))),
       c.last_error ? el("p", { class: "soft" }, c.last_error) : null,
@@ -118,6 +118,7 @@ function callPanel(r) {
         el("button", { class: "plain", onclick: () => act("/api/calls/" + c.id + "/decline", {}) }, "Do not call")) : null,
       c.turns.length ? el("details", {}, el("summary", {}, "Read the call"), c.turns.map(t => el("p", {}, el("strong", {}, t.speaker === "agent" ? "AI assistant: " : "Broker: "), t.text))) : null));
   }
+  box.append(el("button", { class: "plain", onclick: () => act("/api/requests/" + r.id + "/calls", {}) }, "Check for more questions"));
   return box;
 }
 

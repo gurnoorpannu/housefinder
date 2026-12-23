@@ -7,7 +7,7 @@ function el(tag, props = {}, ...children) {
     else if (k === "class") node.className = v;
     else if (v !== false && v != null) node.setAttribute(k, v === true ? "" : v);
   }
-  for (const c of children.flat()) if (c != null && c !== false) node.append(c instanceof Node ? c : String(c));
+  for (const c of children.flat(Infinity)) if (c != null && c !== false) node.append(c instanceof Node ? c : String(c));
   return node;
 }
 function safeLink(url, text) {   // only real web links become clickable

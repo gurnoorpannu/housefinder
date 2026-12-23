@@ -14,8 +14,11 @@ KNOWN_PLACES = ("Aerocity", "Airport Road", "Kharar Landran Road", "VIP Road", "
                 "Whitefield", "HSR Layout", "Koramangala", "Sarjapur Road", "Electronic City", "Golf Course Road",
                 "Sohna Road", "Andheri West", "Powai", "Gachibowli", "Kondapur", "Miyapur")
 _KNOWN = re.compile(r"\b(" + "|".join(map(re.escape, KNOWN_PLACES)) + r")\b", re.I)
-_BUILDING = re.compile(r"\b((?:(?!BHK\b|Flat\b|In\b|At\b|For\b|Available\b)[A-Z][\w']*\s+){1,3}(?:Heights?|Towers?|Residency|Apartments?|Enclave|Homes|Greens|"
-                       r"Society|Gardens?|Court|Castle|Vista))\b")
+_BUILDING = re.compile(r"\b((?:(?!(?:bhk|flats?|in|at|for|near|the|available|sale|floor|new|of|and|lakhs?|cr|sector|phase|ready)\b)"
+                       r"[a-z][\w']*\s+){1,2}(?:heights?|towers?|residency|apartments?|enclave|homes|greens|"
+                       r"gardens?|court|castle|vista))\b", re.I)
+_COUNT = {"ek": 1.0, "one": 1.0, "do": 2.0, "two": 2.0, "teen": 3.0, "three": 3.0, "char": 4.0, "chaar": 4.0, "four": 4.0}
+_ROOMS = re.compile(rf"\b(\d|{'|'.join(_COUNT)})\s+(?:kamre|kamra|kamron|rooms?|bed\s*rooms?|bhk)\b", re.I)
 _MUST = re.compile(r"\b(?:must|compulsory|zaroori|zaruri|necessary|need|has to|chahiye hi|only)\b", re.I)
 # Words a buyer uses for each feature (looser than what a listing must say as proof).
 ASKED = {"near_school": r"school", "near_metro": r"metro", "near_hospital": r"hospital", "near_park": r"\bparks?\b|garden",
@@ -41,6 +44,8 @@ def read_request(text: str, previous: Intent | None) -> Intent:
         must.localities = [m.group(0) for m in found]
     if bhk := parse.find_bhk(text):
         must.bhk = sorted({h.value for h in bhk})
+    elif m := _ROOMS.search(text):
+        must.bhk = [float(m.group(1)) if m.group(1).isdigit() else _COUNT[m.group(1).lower()]]
 
     money = parse.find_price(text, asking_only=False)
     span = re.search(r"(\d+)\s*(?:-|to|se)\s*\d+\s*(?:lakhs?|lacs?|l)\b", low)

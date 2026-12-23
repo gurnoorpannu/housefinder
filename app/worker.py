@@ -15,12 +15,12 @@ def stop(*_) -> None:
 def main() -> None:
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    print("Worker started.")
+    print("Worker started.", flush=True)
     while running:
         try:
             busy = events.work_once() | calls.work_once()     # "|" runs both every time
         except Exception as e:                  # for example, the database is restarting
-            print(f"Worker problem, trying again: {type(e).__name__}")
+            print(f"Worker problem, trying again: {type(e).__name__}: {str(e).splitlines()[0][:200]}", flush=True)
             time.sleep(2)
             continue
         if not busy:

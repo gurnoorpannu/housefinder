@@ -1,0 +1,17 @@
+MADE-UP EXAMPLES for the demo. The buildings, prices and phone numbers are not real.
+Paste one message at a time as "Broker message".
+
+--- 1: complete, near the top of the budget
+Palm Heights, Sector 70 Mohali - 3 BHK, 1650 sq ft super, 3rd floor, 88 lakh, parking. Call 98765 43210
+
+--- 2: cheaper and near a school, but the floor is missing
+3 BHK Rose Towers Sector 82 Mohali, 1500 sq ft, 80 lakh, school 5 min walk. Call 98111 22233
+
+--- 3: the same flat as message 1, from another broker
+3bhk palm heights sec-70 mohali 1648 sqft super 3rd floor demand 87 lac nego, lift hai
+
+--- 4: ground floor, so it must never appear for the example request
+3 BHK Lily Court Sector 80 Mohali 1600 sq ft ground floor 75 lakh near school
+
+--- 5: over budget, so it must never appear for the example request
+3 BHK Orchid Greens Sector 88 Mohali 1720 sq ft 4th floor 1.05 Cr near school

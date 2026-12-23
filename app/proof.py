@@ -63,6 +63,10 @@ def tidy(field: str, value):
     """The stored form: whole numbers for money and floors, one spelling for cities."""
     if field in ("price_inr", "floor"):
         return int(value)
+    if field == "locality" and re.fullmatch(r"(sector|phase) \d+\w?", parse.clean_place(value)):
+        return parse.clean_place(value).title()           # "sec-70" -> "Sector 70"
+    if field in ("locality", "building") and value.islower():
+        return value.title()                              # "palm heights" -> "Palm Heights"
     return parse.clean_city(value) if field == "city" else value
 
 
@@ -81,7 +85,7 @@ def check(claim: Claim, document: str, block: str) -> tuple[object, str | None]:
             return None, "the name is not in the quote"
         if field == "locality" and squash(value) in parse.CITY_ALIAS:
             return None, "this is a city, not a locality"
-        return value, None
+        return tidy(field, value), None
     if field == "city" and squash(value) not in parse.CITY_ALIAS:      # a town that is not in our list
         return (tidy(field, value), None) if contains(quote, value) else (None, "the city is not in the quote")
 

@@ -81,7 +81,8 @@ def as_json(h: dict, winner: dict | None, pairs: list[dict]) -> dict:
         in_use = {f["id"] for f in now}
         fields.append({
             "field": field, "label": FIELD_LABEL.get(field) or verify.LABEL[field].capitalize(),
-            "value": "sources disagree" if value is None else verify.show(field, value).replace("_", " "),
+            "value": (" or ".join(sorted({verify.show(field, f["value"]) for f in now})) if value is None
+                      else verify.show(field, value)).replace("_", " "),
             "conflict": len({str(f["value"]).lower() for f in facts}) > 1,
             "proof": [{"value": verify.show(field, f["value"]).replace("_", " "), "quote": f["quote"],
                        "source": store.SOURCE_NAME[f["source_type"]], "url": f["url"], "seen_at": f["seen_at"],
