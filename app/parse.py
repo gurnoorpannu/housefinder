@@ -77,7 +77,7 @@ def find_price(text: str, asking_only: bool = True) -> list[Hit]:
         if asking_only and (
                 _NOT_PRICE_BEFORE.search(before) or _NOT_PRICE_AFTER.search(after)
                 or _RANGE_BEFORE.search(before) or _RANGE_AFTER.search(after)
-                or _OPEN_ENDED.search(before) or re.match(r"[\s*]*(?:onwards?\b|\+(?!\s*[\d₹]))", after)):
+                or _OPEN_ENDED.search(before) or re.match(r"[\s*]*(?:onwards?\b|\+(?!\s*(?:[\d₹]|brokerage|charges|registry|registration|gst|tax|parking|other)))", after)):
             continue
         hits.append(Hit(int(round(value)), m.start(), m.end()))
     return hits

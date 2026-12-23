@@ -12,7 +12,7 @@ def values(field, text):
 @pytest.mark.parametrize("text, expected", [
     ("₹85 lakh", [8500000]), ("85 lac negotiable", [8500000]), ("Rs. 62L", [6200000]), ("₹85,00,000", [8500000]),
     ("1.2 Cr", [12000000]), ("1 cr 20 lakh", [12000000]), ("dedh crore", [15000000]),
-    ("75-90 lakh", []), ("from ₹75 lakh", []), ("75 lakh onwards", []), ("₹75.24 L* Onwards", []), ("₹84 L", [8400000]), ("₹5,500 per sqft", []),
+    ("75-90 lakh", []), ("from ₹75 lakh", []), ("75 lakh onwards", []), ("75 lakh+", []), ("₹2.07 Cr +brokerage ₹10,998 /sqft", [20700000]), ("₹75.24 L* Onwards", []), ("₹84 L", [8400000]), ("₹5,500 per sqft", []),
     ("booking amount 5 lakh, demand 85 lakh", [8500000]), ("rent 45000", []),
     ("78 lakh + 3 lakh parking", [7800000]),
 ])
