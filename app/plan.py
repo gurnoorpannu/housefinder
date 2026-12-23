@@ -41,7 +41,7 @@ Fill in the plan:
 - city: the city, from this message or the earlier ones. "I am in Delhi" means Delhi. Empty if never said.
 - filters: only hard limits the buyer stated (budget, BHK, area name, floor). Rupees: 90 lakh = 9000000. floor: ground = 0. "cheap" or "big" is NOT a filter.
 - group_by: locality when the buyer asks WHICH AREA, bhk when comparing sizes of flat, building for societies. Otherwise none = single homes.
-- number + order: what to compare. "cheap sq ft rate" = rate_sqft lowest. "cheapest flat" = price_inr lowest. "most spacious" = area_sqft highest. "how many" = count.
+- number + order: what to compare. "cheap sq ft rate" = rate_sqft lowest. "cheapest flat", "not costly", "affordable" = price_inr lowest, also when it is only one part of the question. "most spacious" = area_sqft highest. "how many" = count.
 - meanings: everything else a listing would describe in words: "big washroom", "good for old parents" (lift, ground, park), "gets sunlight" (east, sunlight, corner, open). At most 3.
 - about_shown_homes: true for "compare the first two", "does number 3 have a lift?". shown = their numbers; leave it empty if any part of the question is about all of them ("which of these").
 A new message may change the earlier question ("what about Rohini?"): then return the full new plan.

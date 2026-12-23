@@ -205,3 +205,11 @@ def test_a_city_the_buyer_typed_is_never_asked_again(ai, areas):
     ai({"must_have": {"bhk": [6], "localities": areas, "max_price_inr": 9500000}})
     got, _ = intent.understand("6 bhk flat in mohali under 95 lakh", [], None)
     assert (got.must_have.city, got.must_have.localities, got.missing_info) == ("Mohali", [], [])
+
+
+def test_the_second_groq_model_is_asked_before_the_backup(ai, two_services, monkeypatch):
+    main, backup = two_services
+    monkeypatch.setattr(settings, "llm_api_key", "test-only")
+    monkeypatch.setattr(settings, "llm_second_model", "small-model")
+    assert [s.model for s in llm.services()] == [main, "small-model", backup]
+    assert llm.services()[1].api_key == llm.services()[0].api_key and llm.services()[1].base_url == llm.services()[0].base_url

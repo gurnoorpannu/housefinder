@@ -20,6 +20,7 @@ class Settings:
     llm_api_key: str = field(default=os.getenv("LLM_API_KEY", ""), repr=False)
     llm_base_url: str = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1")
     llm_model: str = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
+    llm_second_model: str = os.getenv("LLM_SECOND_MODEL", "openai/gpt-oss-20b")     # same key; Groq limits each model separately. Empty = off
     llm_backup_api_key: str = field(default=os.getenv("LLM_BACKUP_API_KEY", ""), repr=False)     # empty = no backup
     llm_backup_base_url: str = os.getenv("LLM_BACKUP_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
     llm_backup_model: str = os.getenv("LLM_BACKUP_MODEL", "gemini-3.5-flash-lite")

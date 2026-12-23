@@ -43,6 +43,8 @@ limits + group by + number to compare + meanings to look for. Code checks the pl
 - **Why not let the AI write SQL?** It can do more, but a wrong query still returns a confident answer, and it is harder to check.
 - **Why not give all texts to the AI?** It is poor at arithmetic, costs more, and can invent numbers. Code does every calculation.
 - **Why not only vectors?** Similar meaning is not proof: "3 bathrooms" is close to "big bathroom" but does not say it.
+- **Why does code pick the winner?** In a real test the AI gave "the lowest price per sq ft" to a home that states no rate. Every number in
+  that answer was real, so checking numbers was not enough. Now code finds the winner and refuses an answer that starts with another one.
 - **Why only search text from 99acres?** The site refuses automated requests and I found no public listings API. The "Pull API" document
   online returns enquiries for a seller's own listings, not homes to search.
 - **An area needs 3 homes, or an average stated by 99acres,** before it can win. One cheap listing says little about an area.
@@ -73,6 +75,8 @@ It chooses only *what to search for*. Code makes the first search, filters, chec
 On the first day with real keys, Gemini's free plan failed often: "high demand" errors, answers after 12 seconds, and only 20 questions a day
 for its better model. Groq answered the same question in under a second. Both have an OpenAI-style API, so only `llm.py` and settings changed.
 
+- **Why a second Groq model?** The free limit (100 requests a day) counts for each model separately, so `gpt-oss-20b` goes on when `gpt-oss-120b`
+  is used up. It is smaller, so it comes second, and the same code checks its answers.
 - **Why keep Gemini?** Groq's free plan allows 8,000 tokens a minute. When it says no, a second company can still answer. It also gives the
   embeddings, which Groq does not have.
 - **A failed service rests for a minute:** it is then asked last, not never. My first version skipped it, and once nobody answered.

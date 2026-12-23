@@ -141,3 +141,43 @@ def test_unread_texts_are_not_called_not_mentioned(delhi, ai):
     r = ask.answer("cheap rate in Delhi and a big washroom")
     verdicts = [c["wishes"][0]["verdict"] for c in r["cards"]]
     assert verdicts.count("not_checked") == 3 and "not checked" in " ".join(r["notes"])
+
+
+def test_a_count_is_only_a_hint_unless_the_wish_asks_for_it():
+    text = "4 BHK with 5 attached washrooms and 2 large bathrooms"
+    found = lambda q: meanings.Found(home=1, wish=1, verdict="yes", quote=q)
+    assert meanings._checked(found("5 attached washrooms"), text, "big washroom")[0] == "hint"
+    assert meanings._checked(found("5 attached washrooms"), text, "attached washroom")[0] == "yes"
+    assert meanings._checked(found("2 large bathrooms"), text, "big washroom")[0] == "yes"
+
+
+def test_an_answer_that_says_nothing_is_replaced(delhi, ai):
+    ai({"city": "Delhi", "number": "rate_sqft", "meanings": [{"wish": "big washroom", "words": ["washroom"]}]},
+       {"found": [{"home": 1, "wish": 1, "verdict": "yes", "quote": "spacious washroom"}]}, {"answer": "number 2"})
+    answer = ask.answer("cheap rate in Delhi and a big washroom")["answer"]
+    assert "lowest" in answer and "“spacious washroom”" in answer
+
+
+def test_a_wrong_winner_is_refused(delhi, ai):
+    """Seen for real: the AI gave "the lowest price per sq ft" to a home whose listing states no rate."""
+    ai({"city": "Delhi", "number": "price_inr"}, {"answer": "Number 2. It has the lowest price of the homes I found."})
+    answer = ask.answer("cheapest flat in Delhi")["answer"]
+    assert "number 1 (1 BHK, Palam) has the lowest price: ₹15 lakh" in answer
+
+
+def test_findings_when_no_home_has_everything():
+    card = {"name": "x", "facts": [], "compared_by": "rate per sq ft"}
+    cards = [card | {"number": 1, "raw": 2069, "compared": "₹2,069 per sq ft", "wishes": [{"wish": "big washroom", "verdict": "not_mentioned", "quote": ""}]},
+             card | {"number": 2, "raw": None, "compared": "", "wishes": [{"wish": "big washroom", "verdict": "yes", "quote": "5 large attached bathrooms"}]}]
+    said = ask.findings(cards, "lowest")
+    assert "number 1 (x) has the lowest rate per sq ft: ₹2,069" in said and "5 large attached bathrooms" in said and "no single one here has both" in said
+
+
+def test_no_winner_is_named_when_nothing_was_compared(delhi, ai):
+    ai({"city": "Delhi"}, {"answer": "Number 1 is the most affordable of the homes I found."})
+    assert "affordable" not in ask.answer("homes in Delhi for a family")["answer"]
+
+
+def test_an_impossible_rate_is_not_used():
+    home = {"price_inr": 2500000, "area_sqft": None, "rate_sqft": 50000}
+    assert ask.value(home, "rate_sqft") is None and ask.value(home | {"rate_sqft": 5000}, "rate_sqft") == 5000

@@ -47,11 +47,12 @@ def _uses(text: str, words: list[str]) -> bool:
     return any(re.search(rf"\b{re.escape(w.strip().lower())}", text.lower()) for w in words if len(w.strip()) > 2)
 
 
-def _checked(f: Found, text: str) -> tuple[str, str] | None:
+def _checked(f: Found, text: str, wish: str) -> tuple[str, str] | None:
     quote = f.quote.strip()
     if len(squash(quote)) < 4 or not contains(text, quote):
         return None
-    if count := re.fullmatch(r"\W*(\d+)\s*[a-z]+(?:\s*\(s\))?\W*", quote, re.I):
+    bare = re.sub(r"\b(attached|separate|total)\s+", lambda m: m[0] if m[1].lower() in wish.lower() else "", quote, flags=re.I)
+    if count := re.fullmatch(r"\W*(\d+)\s*[a-z]+(?:\s*\(s\))?\W*", bare, re.I):
         return None if count[1] == "1" else ("hint", quote)                 # "3 bathrooms" is a count. It does not say big, good or new
     return f.verdict, quote
 
@@ -97,7 +98,7 @@ def judge(houses: list[dict], meanings: list[Meaning]) -> str | None:
                     refused += 1
                     continue
                 house = read[f.home - 1]
-                if ok := _checked(f, texts[house["id"]]):
+                if ok := _checked(f, texts[house["id"]], meanings[f.wish - 1].wish):
                     house["wishes"][f.wish - 1] |= {"verdict": ok[0], "quote": ok[1]}
                 else:
                     refused += 1

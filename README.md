@@ -35,7 +35,8 @@ and restart:
 
 - `FIRECRAWL_API_KEY`: a Firecrawl key. It finds the homes on the internet; without it only pasted homes are known.
 - `LLM_API_KEY`: a Groq key, the main AI
-- `LLM_BACKUP_API_KEY`: a Gemini key, asked only when Groq is busy or out of quota (optional)
+- `LLM_SECOND_MODEL`: a smaller Groq model on the same key, asked when the main one is out of quota (Groq limits each model separately)
+- `LLM_BACKUP_API_KEY`: a Gemini key, asked only when both Groq models are busy or out of quota (optional)
 
 Tests and evals (the database must be running):
 
@@ -56,10 +57,11 @@ The first page is a chat over homes on 99acres. "Cheap sq ft rate and a big wash
 2. **Search (code):** two Firecrawl searches limited to 99acres. Only result titles and descriptions are read, never the site's pages.
 3. **Calculate (code):** filter, group, middle value per area, sort (`ask.py`).
 4. **Meaning (AI + code):** the AI reads the texts and must copy the words that prove a wish. Code checks the quote (`meanings.py`).
-5. **Answer (AI + code):** an answer with a number that is not in the data is thrown away, and code writes the answer instead.
+5. **Answer (AI + code):** code works out the winners. An AI answer that names another winner, or uses a number that is not in the data,
+   is thrown away, and the code's own sentences are shown instead.
 
 The older filter search and "paste a listing" are at `/search`. Limits: result texts are short, so many homes say nothing about a wish;
-a question needs up to 4 AI calls, and the free Groq plan allows 100 a day (then Gemini answers); the chat has unit tests and was tried on
+a question needs up to 4 AI calls, and the free Groq plan allows 100 a day for each of the two models (then Gemini answers); the chat has unit tests and was tried on
 a few real Delhi questions, but it has **no accuracy eval yet**.
 
 ## Architecture

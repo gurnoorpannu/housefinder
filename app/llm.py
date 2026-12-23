@@ -1,4 +1,4 @@
-"""The AI client: Groq, with Gemini as backup. Both have an OpenAI-style API, so this is plain HTTP.
+"""The AI client: Groq, then a smaller Groq model, then Gemini as backup. All have an OpenAI-style API, so this is plain HTTP.
 
 Only this file talks to the AI. Tests replace `_post` with scripted replies.
 """
@@ -30,7 +30,7 @@ class Reply:
 
 @dataclass(frozen=True)
 class Service:
-    name: str            # "main" or "backup"
+    name: str            # "main", "second" or "backup"
     base_url: str
     api_key: str = field(repr=False)
     model: str = ""
@@ -39,6 +39,8 @@ class Service:
 def services() -> list[Service]:
     s = settings
     out = [Service("main", s.llm_base_url, s.llm_api_key, s.llm_model)]
+    if s.llm_api_key and s.llm_second_model:
+        out.append(Service("second", s.llm_base_url, s.llm_api_key, s.llm_second_model))
     if s.llm_backup_api_key:
         out.append(Service("backup", s.llm_backup_base_url, s.llm_backup_api_key, s.llm_backup_model))
     return out
@@ -78,7 +80,7 @@ class LLM:
         return Reply(message.get("content") or "", calls, {k: message[k] for k in ("role", "content", "tool_calls") if k in message})
 
     def _send(self, payload: dict, step: Step) -> dict:
-        """Ask the main AI. If it is busy or slow, ask the backup, then the first one again.
+        """Ask the main AI. If it is busy or slow, ask the next ones in order, then the first one again.
 
         A service that failed rests for a minute: until then it is asked last, not first.
         """
