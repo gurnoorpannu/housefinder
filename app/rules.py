@@ -14,7 +14,7 @@ KNOWN_PLACES = ("Aerocity", "Airport Road", "Kharar Landran Road", "VIP Road", "
                 "Whitefield", "HSR Layout", "Koramangala", "Sarjapur Road", "Electronic City", "Golf Course Road",
                 "Sohna Road", "Andheri West", "Powai", "Gachibowli", "Kondapur", "Miyapur")
 _KNOWN = re.compile(r"\b(" + "|".join(map(re.escape, KNOWN_PLACES)) + r")\b", re.I)
-_BUILDING = re.compile(r"\b((?:[A-Z][\w']*\s+){1,3}(?:Heights?|Towers?|Residency|Apartments?|Enclave|Homes|Greens|"
+_BUILDING = re.compile(r"\b((?:(?!BHK\b|Flat\b|In\b|At\b|For\b|Available\b)[A-Z][\w']*\s+){1,3}(?:Heights?|Towers?|Residency|Apartments?|Enclave|Homes|Greens|"
                        r"Society|Gardens?|Court|Castle|Vista))\b")
 _MUST = re.compile(r"\b(?:must|compulsory|zaroori|zaruri|necessary|need|has to|chahiye hi|only)\b", re.I)
 # Words a buyer uses for each feature (looser than what a listing must say as proof).

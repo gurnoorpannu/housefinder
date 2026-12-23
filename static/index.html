@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>House Finder</title><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><h1>House Finder</h1><span class="soft">Every fact comes with its source. Unknown is shown as unknown.</span></header>
+<main>
+  <section>
+    <form id="ask" class="card">
+      <label for="text">What home are you looking for?</label>
+      <div class="row"><input id="text" maxlength="2000" required autocomplete="off"
+        placeholder="3BHK in Mohali under 90 lakh, not ground floor, near a school"><button id="go">Search</button></div>
+      <p class="soft" id="hint"></p>
+    </form>
+    <div id="out" aria-live="polite"></div>
+  </section>
+  <aside>
+    <form id="paste" class="card">
+      <h2>Add homes yourself</h2>
+      <p class="soft">Paste a broker's WhatsApp message or a listing you copied. Phone numbers are hidden from the AI.</p>
+      <label for="kind">What is it?</label>
+      <select id="kind"><option value="broker_message">Broker message</option><option value="pasted_listing">Listing text</option></select>
+      <label for="city">City (if the text does not say)</label><input id="city" maxlength="60">
+      <label for="raw">Text</label><textarea id="raw" required minlength="10" maxlength="10000"></textarea>
+      <p><button>Add</button></p><p class="soft" id="pasted" role="status"></p>
+    </form>
+  </aside>
+</main>
+<script src="/common.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let request = null, open = new Set(), lastJson = "";
+
+$("ask").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("go").disabled = true; $("hint").textContent = "Searching. This can take up to 15 seconds.";
+  try {
+    const next = await api("/api/requests", { text: $("text").value, chat_id: request && request.chat_id });
+    request = next; $("text").value = ""; open.clear(); draw(true);
+    $("hint").textContent = request.question ? "" : "You can change your mind here, for example: budget 1 crore";
+  } catch (err) { $("hint").textContent = err.message; }
+  $("go").disabled = false;
+});
+
+$("paste").addEventListener("submit", async e => {
+  e.preventDefault();
+  const say = t => $("pasted").textContent = t;
+  try {
+    const { document_id } = await api("/api/paste", { kind: $("kind").value, text: $("raw").value, city: $("city").value || null });
+    say("Saved. Waiting for the background worker to read it.");
+    for (let i = 0; i < 40; i++) {
+      const d = await api("/api/documents/" + document_id);
+      if (d.failed) return say("This text could not be read. The trace page has the reason.");
+      if (d.read) {
+        $("raw").value = "";
+        say(d.houses.length ? "Found " + d.houses.length + (d.houses.length > 1 ? " homes" : " home") + " in this text."
+          : "No home could be proved from this text. It needs a BHK, a price or area, and a locality or building.");
+        return refresh();
+      }
+      await new Promise(r => setTimeout(r, 1000));
+    }
+    say("Still not read. Is the background worker running?");
+  } catch (err) { say(err.message); }
+});
+
+async function refresh() {
+  if (request && request.status === "ready") { request = await api("/api/requests/" + request.id); draw(false); }
+}
+setInterval(() => refresh().catch(() => {}), 3000);
+
+function draw(force) {
+  const json = JSON.stringify(request);
+  if (!force && json === lastJson) return;       // nothing changed, so do not disturb what the user is reading
+  lastJson = json;
+  const r = request, out = $("out"); out.replaceChildren();
+  out.append(el("p", { class: "said" }, "You: " + r.text));
+  for (const n of r.notes || []) out.append(el("div", { class: "note" }, n));
+  if (r.question) return out.append(el("div", { class: "card" }, el("h2", {}, r.question), el("p", { class: "soft" }, "Type your answer in the box above.")));
+  if (r.status !== "ready") return out.append(el("div", { class: "note error" }, "This request failed. ", el("a", { href: "/trace/" + r.trace_id }, "See the trace")));
+  out.append(el("div", { class: "card" }, el("h2", {}, "How I understood you"),
+    el("p", {}, "Must have: ", r.must_have.map(t => [el("span", { class: "tag" }, t), " "])),
+    r.nice_to_have.length ? el("p", {}, "Nice to have: ", r.nice_to_have.map(t => [el("span", { class: "tag" }, t), " "])) : null,
+    el("a", { class: "soft", href: "/trace/" + r.trace_id }, "See each step and how long it took")));
+  out.append(recommendation(r.recommendation));
+  for (const h of r.houses) out.append(house(h, r.recommendation));
+  if (r.total > r.houses.filter(h => !h.dropped).length) out.append(el("p", { class: "soft" }, "Showing the best of " + r.total + " matches."));
+}
+
+function recommendation(p) {
+  if (p.kind === "none") return el("div", { class: "card" }, el("h2", {}, p.text), el("p", { class: "soft" }, "Paste a broker message, or relax one requirement."));
+  return el("div", { class: "card pick" },
+    el("h2", {}, (p.kind === "recommended" ? "Recommended: " : "Best so far: ") + p.name),
+    el("ul", {}, p.why.map(w => el("li", {}, w))),
+    p.waiting_on.length ? el("p", {}, "Not a final recommendation yet. Still unknown: " + p.waiting_on.join(", ") + ".") : null);
+}
+
+function house(h, pick) {
+  const chosen = h.id === pick.house_id;
+  const proof = el("details", open.has(h.id) ? { open: true } : {}, el("summary", {}, "Proof for each fact"),
+    el("table", {}, h.fields.map(f => f.proof.map((p, i) => el("tr", { class: p.in_use ? "" : "old" },
+      el("th", { scope: "row" }, i ? "" : f.label), el("td", {}, p.value, p.in_use ? "" : " (not used)"),
+      el("td", {}, el("q", {}, p.quote), el("br"), el("span", { class: "soft" }, p.source + ", seen " + ago(p.seen_at) + " ", safeLink(p.url, "source"))))))));
+  proof.addEventListener("toggle", () => proof.open ? open.add(h.id) : open.delete(h.id));
+  const value = f => { const x = h.fields.find(y => y.field === f); return x && x.value; };
+  return el("article", { class: "card" + (chosen ? " pick" : h.dropped ? " out" : "") },
+    el("h3", {}, h.name + " ", el("span", { class: "soft" }, "house " + h.id)),
+    el("p", {}, [value("price_inr") || "Price unknown", value("area_sqft"), value("floor"), h.city].filter(Boolean).join(" · ")),
+    el("p", {}, h.checks.concat(h.nice).map(c => [el("span", { class: "tag " + c.status, title: c.reason },
+      MARK[c.status] + " " + c.label + (c.status === "unknown" ? ": unknown" : c.status === "contradicted" ? ": " + c.reason : "")), " "])),
+    h.lost_because.length ? el("div", {}, el("strong", {}, h.dropped ? "Ruled out: " : "Why it is not first: "), h.lost_because.join("; ")) : null,
+    h.fields.some(f => f.conflict) ? el("p", { class: "soft" }, "Sources give different values for: " + h.fields.filter(f => f.conflict).map(f => f.label.toLowerCase()).join(", ") + ". See the proof.") : null,
+    h.maybe_same_as.length ? el("p", { class: "soft" }, "Might be the same home as house " + h.maybe_same_as.join(", ") + ". Not enough proof to merge.") : null,
+    h.merged.map(m => el("p", { class: "soft" }, "Merged with house " + m.other + " (" + m.reasons.join(", ") + "). ",
+      el("button", { class: "link", onclick: async () => { await api("/api/unmerge", { listing_id: m.other }); refresh(); } }, "Separate them"))),
+    el("p", { class: "soft" }, (h.fresh ? "Text last seen " : "Old: text last seen ") + ago(h.last_seen_at) + ". This does not prove it is still for sale."),
+    proof);
+}
+</script>
+</body>
+</html>

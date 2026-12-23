@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from psycopg.rows import dict_row
+from psycopg.types.numeric import FloatLoader
 from psycopg.types.json import Jsonb  # noqa: F401  (imported by other modules from here)
 from psycopg_pool import ConnectionPool
 
@@ -12,11 +13,15 @@ _pool: ConnectionPool | None = None
 SCHEMA = Path(__file__).parent.parent / "db" / "schema.sql"
 
 
+def _setup(conn) -> None:
+    conn.adapters.register_loader("numeric", FloatLoader)      # 3.0 BHK as a plain float, easy to compare and print
+
+
 def pool() -> ConnectionPool:
     global _pool
     if _pool is None:
         _pool = ConnectionPool(settings.database_url, min_size=1, max_size=10,
-                               kwargs={"row_factory": dict_row}, open=True)
+                               kwargs={"row_factory": dict_row}, configure=_setup, open=True)
     return _pool
 
 

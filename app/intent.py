@@ -79,8 +79,8 @@ def ground(intent: Intent, said: str) -> tuple[Intent, list[str]]:
 
 def question_for(missing: list[str]) -> str | None:
     if missing == ["city", "budget"]:
-        return "Which city are you looking in, and what is your maximum budget?"
-    return {"city": "Which city are you looking in?", "budget": "What is your maximum budget?"}.get(missing[0]) if missing else None
+        return "Which city are you looking in, and what is your maximum budget (for example 90 lakh)?"
+    return {"city": "Which city are you looking in?", "budget": "What is your maximum budget (for example 90 lakh)?"}.get(missing[0]) if missing else None
 
 
 def understand(text: str, earlier_texts: list[str], previous: Intent | None) -> tuple[Intent, list[str]]:

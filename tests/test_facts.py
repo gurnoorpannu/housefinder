@@ -82,7 +82,7 @@ def test_invented_budget_is_removed_and_asked_for(ai):
     ai({"must_have": {"city": "Mohali", "bhk": [3], "max_price_inr": 9000000}})
     got, _ = intent.understand("3BHK in Mohali", [], None)
     assert got.must_have.max_price_inr is None and got.missing_info == ["budget"]
-    assert intent.question_for(got.missing_info) == "What is your maximum budget?"
+    assert intent.question_for(got.missing_info) .startswith("What is your maximum budget")
 
 
 def test_example_request(ai):

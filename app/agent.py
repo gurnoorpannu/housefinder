@@ -8,7 +8,7 @@ page cannot talk to the agent.
 import json
 import time
 
-from app import ingest, llm, retrieve, store, web_search
+from app import connectors, ingest, llm, retrieve, web_search
 from app.config import ENOUGH_MATCHES, MAX_AGENT_STEPS, MAX_WEB_SEARCHES, REQUEST_TIME_BUDGET
 from app.models import Intent
 from app.trace import step
@@ -45,11 +45,11 @@ def default_query(intent: Intent) -> str:
 def search_web(query: str) -> dict:
     with step("search web") as s:
         s.note(query=query)
-        results, when, cached = web_search.search(query)
-        docs = [store.save_document("web_search", f"{r['title']}\n{r['description']}", r["url"], when) for r in results]
-        s.note(results=len(results), from_cache=cached)
-    saved = ingest.read_documents([d["id"] for d in docs])
-    return {"results": len(results), "single_houses_added": len(saved)}
+        source = connectors.WebSearch(query)
+        ids = connectors.queue(source, delay=30)     # a safety net: if reading fails now, the worker does it later
+        s.note(results=len(ids), from_cache=source.from_cache)
+    saved = ingest.read_documents(ids)       # read now, because the buyer is waiting
+    return {"results": len(ids), "single_houses_added": len(set(saved))}
 
 
 def find_houses(intent: Intent, started: float) -> list[str]:

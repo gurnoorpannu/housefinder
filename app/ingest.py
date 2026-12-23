@@ -1,5 +1,5 @@
 """Saves the houses found in documents. Used by the background worker and by live web search."""
-from app import db, extract, store
+from app import db, extract, resolver, store
 
 
 def read_documents(document_ids: list[int]) -> list[int]:
@@ -18,5 +18,6 @@ def read_documents(document_ids: list[int]) -> list[int]:
                 "UPDATE documents SET processed_at = now() WHERE id = %s AND processed_at IS NULL RETURNING id",
                 (doc["id"],)).fetchone()
             if claimed:
-                saved += [store.save_house(conn, doc, facts) for facts in found[doc["id"]]]
+                new = [store.save_house(conn, doc, facts) for facts in found[doc["id"]]]
+                saved += [resolver.resolve(conn, house_id) for house_id in new]
     return saved

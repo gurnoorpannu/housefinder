@@ -3,7 +3,7 @@ import re
 
 from app import llm, parse, proof, rules
 from app.models import HouseClaims
-from app.text import contains, squash
+from app.text import contains
 from app.trace import step
 
 PROMPT = """You read Indian property texts (search results, broker WhatsApp messages, listings) and list each single house for sale.
@@ -83,13 +83,15 @@ def houses_in(docs: list[dict]) -> dict[int, list[list[dict]]]:
             doc = useful[house.document - 1]
             facts, bad, reason = check_house(house, doc["masked_text"])
             rejected += bad
-            block = squash(house.block)
-            if not reason and any(block in b or b in block for b in used_blocks.get(doc["id"], [])):
+            used = used_blocks.setdefault(doc["id"], [])       # places in the text that already belong to a house
+            free = [(a, b) for a, b in proof.spans(doc["masked_text"], house.block) or [(0, len(doc["masked_text"]))]
+                    if all(b <= x or y <= a for x, y in used)]
+            if not reason and not free:
                 reason = "the same part of the text was used for two houses"
             if reason:
                 refused.append(reason)
                 continue
-            used_blocks.setdefault(doc["id"], []).append(block)
+            used.append(free[0])
             out[doc["id"]].append(facts)
         s.note(read_by="AI" if ai else "simple rules", houses=sum(map(len, out.values())),
                rejected_claims=rejected[:20], refused_houses=refused[:20])
