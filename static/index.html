@@ -90,7 +90,7 @@ function draw(force) {
 }
 
 function recommendation(p) {
-  if (p.kind === "none") return el("div", { class: "card" }, el("h2", {}, p.text), el("p", { class: "soft" }, "Paste a broker message, or relax one requirement."));
+  if (p.kind === "none") return el("div", { class: "card" }, el("h2", {}, p.text), el("p", { class: "soft" }, p.advice));
   return el("div", { class: "card pick" },
     el("h2", {}, (p.kind === "recommended" ? "Recommended: " : "Best so far: ") + p.name),
     el("ul", {}, p.why.map(w => el("li", {}, w))),

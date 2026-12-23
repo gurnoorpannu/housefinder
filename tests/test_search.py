@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from app import agent, db, retrieve, store, verify, web_search
+from app import agent, chat, db, retrieve, store, verify, web_search
 from app.config import MAX_WEB_SEARCHES, settings
 from app.models import Intent
 
@@ -178,3 +178,15 @@ def test_two_homes_from_the_same_index_page_do_not_merge():
 def test_styled_letters_are_read_as_normal_ones():
     doc = store.save_document("broker_message", "𝟑 𝐁𝐇𝐊 at 𝟖𝟓 𝐋𝐚𝐤𝐡")
     assert doc["masked_text"] == "3 BHK at 85 Lakh"
+
+
+def test_empty_result_says_the_internet_was_searched(saved_search):
+    saved_search()
+    r = chat.results(chat.handle_message("1 BHK in Bengaluru under 1 lakh"))["recommendation"]
+    assert r["kind"] == "none" and "searched the internet" in r["text"]
+    assert "change your requirements" in r["advice"]
+
+
+def test_empty_result_does_not_claim_a_search_that_failed():
+    r = chat.results(chat.handle_message("1 BHK in Bengaluru under 1 lakh"))["recommendation"]      # no Firecrawl key in tests
+    assert "could not search the internet" in r["text"]

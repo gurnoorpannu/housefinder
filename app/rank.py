@@ -65,7 +65,7 @@ def recommend(houses: list[dict], intent: Intent) -> dict:
     """Pick one house. It is a real recommendation only if every must-have is confirmed."""
     alive = [h for h in houses if not dropped(h["checks"])]
     if not alive:
-        return {"kind": "none", "text": "No house in our data meets all your must-haves."}
+        return {"kind": "none"}          # chat.nothing_found() writes the words
     best = alive[0]
     pending = [c["label"] for c in unknowns(best)]
     good = [c["label"] for c in best["nice"] if c["status"] == "confirmed"]

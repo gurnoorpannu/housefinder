@@ -56,6 +56,18 @@ def ranked(request: dict) -> tuple[Intent, list[dict], int]:
     return wants, ordered + rank.order(out, wants), total
 
 
+def nothing_found(trace_id: str) -> dict:
+    """What to say when no home fits. It claims a search only if the trace shows one that worked."""
+    web = db.row("SELECT count(*) AS searches, coalesce(sum((detail->>'results')::int), 0) AS results FROM trace_steps"
+                 " WHERE trace_id = %s AND name = 'search web' AND error IS NULL", (trace_id,))
+    if not web["searches"]:
+        return {"kind": "none", "text": "I could not search the internet this time, so I found no home.",
+                "advice": "Please try again in a minute."}
+    return {"kind": "none", "text": "I searched the internet and found no home that matches.",
+            "advice": f"I checked {web['results']} search results. Please change your requirements, for example a higher budget,"
+                      " another area or a different BHK."}
+
+
 def results(request_id: int) -> dict | None:
     request = db.row("SELECT * FROM requests WHERE id = %s", (request_id,))
     if not request:
@@ -70,10 +82,13 @@ def results(request_id: int) -> dict | None:
         db.run("UPDATE requests SET shown_ids = %s WHERE id = %s", (sorted(shown), request_id))
     pairs = db.rows("SELECT kept_id, other_id, decision, reasons FROM merge_log WHERE kept_id = ANY(%(i)s) OR other_id = ANY(%(i)s)"
                     " ORDER BY id", {"i": [h["id"] for h in houses]})
+    pick = rank.recommend(alive, wants)
+    if pick["kind"] == "none":
+        pick = nothing_found(request["trace_id"])
     return out | {
         "must_have": [r.label for r in verify.rules_for(wants)],
         "nice_to_have": [verify.LABEL[f] for f in wants.nice_to_have.features] + wants.nice_to_have.wishes,
-        "total": total, "recommendation": rank.recommend(alive, wants),
+        "total": total, "recommendation": pick,
         "houses": [as_json(h, alive[0] if alive else None, pairs) for h in houses]}
 
 
