@@ -15,22 +15,26 @@ COLUMNS = ("city", "locality", "building", "unit", "bhk", "area_sqft", "area_typ
 
 
 def save_document(source_type: str, text: str, url: str | None = None, seen_at: datetime | None = None) -> dict:
+    with db.tx() as conn:
+        return save_document_in(conn, source_type, text, url, seen_at)
+
+
+def save_document_in(conn, source_type: str, text: str, url: str | None = None, seen_at: datetime | None = None) -> dict:
     """Save raw text once. The same text again only updates when it was last seen.
 
     Phone numbers are cut out here, before anything else (the AI, traces) sees the text.
     """
     phone, masked = find_phone(text), mask_phones(text).strip()
     key = hashlib.sha256("|".join([source_type, url or "", phone or "", squash(masked)]).encode()).hexdigest()
-    with db.tx() as conn:
-        doc = conn.execute(
-            "INSERT INTO documents (source_type, url, masked_text, contact_phone, content_hash, first_seen_at, last_seen_at)"
-            " VALUES (%(t)s, %(u)s, %(m)s, %(p)s, %(k)s, coalesce(%(at)s, now()), coalesce(%(at)s, now()))"
-            " ON CONFLICT (content_hash) DO UPDATE SET last_seen_at = greatest(documents.last_seen_at, excluded.last_seen_at)"
-            " RETURNING *", {"t": source_type, "u": url, "m": masked, "p": phone, "k": key, "at": seen_at}).fetchone()
-        conn.execute(
-            "UPDATE listings SET last_seen_at = greatest(last_seen_at, %s) WHERE id IN"
-            " (SELECT coalesce(l.merged_into, l.id) FROM facts f JOIN listings l ON l.id = f.listing_id WHERE f.document_id = %s)",
-            (doc["last_seen_at"], doc["id"]))
+    doc = conn.execute(
+        "INSERT INTO documents (source_type, url, masked_text, contact_phone, content_hash, first_seen_at, last_seen_at)"
+        " VALUES (%(t)s, %(u)s, %(m)s, %(p)s, %(k)s, coalesce(%(at)s, now()), coalesce(%(at)s, now()))"
+        " ON CONFLICT (content_hash) DO UPDATE SET last_seen_at = greatest(documents.last_seen_at, excluded.last_seen_at)"
+        " RETURNING *", {"t": source_type, "u": url, "m": masked, "p": phone, "k": key, "at": seen_at}).fetchone()
+    conn.execute(
+        "UPDATE listings SET last_seen_at = greatest(last_seen_at, %s) WHERE id IN"
+        " (SELECT coalesce(l.merged_into, l.id) FROM facts f JOIN listings l ON l.id = f.listing_id WHERE f.document_id = %s)",
+        (doc["last_seen_at"], doc["id"]))
     return doc
 
 

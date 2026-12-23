@@ -1,6 +1,7 @@
 """Queue, duplicate merging, ranking, and the chat flow in no-AI mode."""
 import threading
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import chat, connectors, db, events, rank, resolver
@@ -83,6 +84,15 @@ def test_same_text_is_queued_and_saved_once():
     paste(A)
     paste(A)
     assert len(db.rows("SELECT 1 FROM events")) == 1 and len(db.rows("SELECT 1 FROM listings")) == 1
+
+
+def test_a_message_is_never_saved_without_its_queue_entry(monkeypatch):
+    def crash(*a, **k):
+        raise RuntimeError("crash between saving and queueing")
+    monkeypatch.setattr(events, "add", crash)
+    with pytest.raises(RuntimeError):
+        connectors.queue(connectors.PastedText("broker_message", A))
+    assert not db.rows("SELECT 1 FROM documents")
 
 
 def test_two_workers_never_take_the_same_event():

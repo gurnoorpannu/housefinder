@@ -103,6 +103,9 @@ counted in the database, because the web app and the worker share it.
 4. The page showed `[object HTMLSpanElement]`. All tests were green; only opening the page showed it.
 5. The first eval run had one must-have violation: "teen kamre" (three rooms) was not understood.
 
+6. This guide said a message and its queue row were saved in one transaction, but the code used two. Checking the guide against the
+   code showed it. It is fixed and has a test.
+
 ## If this had to grow
 
 Real migrations, login, a check of broker answers against past reliability, and a separate worker for calls. The planes stay the same.

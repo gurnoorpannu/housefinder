@@ -41,15 +41,15 @@ class PastedText:
         return [self.item]
 
 
-def save(connector: Connector) -> list[int]:
-    """Save a connector's text as documents. Returns their ids."""
-    return [store.save_document(*item)["id"] for item in connector.items()]
-
-
 def queue(connector: Connector, delay: int = 0) -> list[int]:
-    """Save the text and let the background worker read it, after `delay` seconds."""
-    ids = save(connector)
+    """Save a connector's text as documents and let the background worker read them, after `delay` seconds.
+
+    One transaction: a document is never saved without its place in the queue.
+    """
+    items, ids = connector.items(), []         # the web search happens here, before the transaction opens
     with db.tx() as conn:
-        for i in ids:
-            events.add(conn, "document", {"document_id": i}, f"document:{i}", delay)
+        for item in items:
+            doc_id = store.save_document_in(conn, *item)["id"]
+            events.add(conn, "document", {"document_id": doc_id}, f"document:{doc_id}", delay)
+            ids.append(doc_id)
     return ids

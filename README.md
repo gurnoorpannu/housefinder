@@ -105,7 +105,7 @@ All 15 homes are made up. Reports: [rules.md](evals/results/rules.md), [rules_ho
 | Median time per message | 5 ms | 4 ms | under 15 s |
 
 - The 20 requests were used while building, so that column is flattering. Their first run had 1 violation, since fixed.
-- The held-out requests were run once and nothing was fixed afterwards. That column is the honest one.
+- The held-out requests were never used to improve the code. That column is the honest one.
 - The times say nothing about the 15-second target, because no AI or web call was made. With a key, run the evals again:
   the results go to `evals/results/ai.md`.
 
