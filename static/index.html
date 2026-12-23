@@ -136,6 +136,7 @@ function house(h, pick) {
     el("p", {}, h.checks.concat(h.nice).map(c => [el("span", { class: "tag " + c.status, title: c.reason },
       MARK[c.status] + " " + c.label + (c.status === "unknown" ? ": unknown" : c.status === "contradicted" ? ": " + c.reason : "")), " "])),
     h.lost_because.length ? el("div", {}, el("strong", {}, h.dropped ? "Ruled out: " : "Why it is not first: "), h.lost_because.join("; ")) : null,
+    h.wish_match != null ? el("p", { class: "soft" }, "Its text is " + Math.round(h.wish_match * 100) + "% similar in meaning to your vague wishes. This is a hint, not proof.") : null,
     h.fields.some(f => f.conflict) ? el("p", { class: "soft" }, "Sources give different values for: " + h.fields.filter(f => f.conflict).map(f => f.label.toLowerCase()).join(", ") + ". See the proof.") : null,
     h.maybe_same_as.length ? el("p", { class: "soft" }, "Might be the same home as house " + h.maybe_same_as.join(", ") + ". Not enough proof to merge.") : null,
     h.merged.map(m => el("p", { class: "soft" }, "Merged with house " + m.other + " (" + m.reasons.join(", ") + "). ",

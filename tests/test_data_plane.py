@@ -171,7 +171,7 @@ def test_user_added_city_is_marked_as_such():
 
 
 def test_order_puts_fewest_unknowns_first():
-    request = {"intent": {"must_have": {"city": "Mohali"}}, "shown_ids": []}
+    request = {"id": 1, "intent": {"must_have": {"city": "Mohali"}}, "shown_ids": []}
     paste("2 BHK Rose Towers Sector 82, 1500 sq ft, 40 lakh")          # cheaper, but the city is unknown
     paste(A)
     _, found, _ = chat.ranked(request)

@@ -1,5 +1,5 @@
 """Saves the houses found in documents. Used by the background worker and by live web search."""
-from app import db, extract, resolver, store
+from app import db, embeddings, events, extract, resolver, store
 
 
 def read_documents(document_ids: list[int]) -> list[int]:
@@ -20,4 +20,7 @@ def read_documents(document_ids: list[int]) -> list[int]:
             if claimed:
                 new = [store.save_house(conn, doc, facts) for facts in found[doc["id"]]]
                 saved += [resolver.resolve(conn, house_id) for house_id in new]
+                if embeddings.enabled():
+                    for house_id in new:
+                        events.add(conn, "embed", {"listing_id": house_id}, f"embed:{house_id}")
     return saved

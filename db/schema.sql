@@ -165,3 +165,15 @@ CREATE TABLE IF NOT EXISTS trace_steps (
     detail      JSONB NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS trace_steps_trace ON trace_steps (trace_id, id);
+
+-- ============ OPTIONAL: vague wishes ("peaceful area") ============
+
+CREATE EXTENSION IF NOT EXISTS vector;
+-- No fixed vector size, so the embedding model can change in .env. We compare a few hundred
+-- filtered houses at most, so an index is not needed.
+CREATE TABLE IF NOT EXISTS listing_vectors (
+    listing_id BIGINT PRIMARY KEY REFERENCES listings(id),
+    model      TEXT NOT NULL,
+    embedding  vector NOT NULL
+);
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS wish_vector vector;

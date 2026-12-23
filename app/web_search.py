@@ -20,7 +20,7 @@ class SearchUnavailable(Exception):
 
 
 def _fetch(query: str) -> list[dict]:
-    r = httpx.post(URL, timeout=15, headers={"Authorization": f"Bearer {settings.firecrawl_api_key}"},
+    r = httpx.post(URL, timeout=8, headers={"Authorization": f"Bearer {settings.firecrawl_api_key}"},
                    json={"query": query, "limit": 10, "sources": ["web"], "country": "IN", "highlights": False})
     r.raise_for_status()
     return [{"url": x["url"], "title": x.get("title") or "", "description": x.get("description") or ""}

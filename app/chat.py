@@ -2,7 +2,7 @@
 import time
 import uuid
 
-from app import agent, db, intent, llm, rank, retrieve, store, trace, verify
+from app import agent, db, embeddings, intent, llm, rank, retrieve, store, trace, verify
 from app.models import Intent
 
 SHOW_AT_MOST = 10
@@ -26,6 +26,8 @@ def handle_message(text: str, chat_id: str | None = None) -> int:
             question = intent.question_for(wants.missing_info)
             if not question:
                 notes += agent.find_houses(wants, started)
+                if note := embeddings.save_wishes(request_id, wants.nice_to_have.wishes):
+                    notes.append(note)
             if not llm.current():
                 notes.insert(0, "No-AI mode: there is no LLM_API_KEY in .env, so simple text rules are used instead of Gemini.")
             db.run("UPDATE requests SET intent = %s, status = %s, question = %s, notes = %s WHERE id = %s",
@@ -44,6 +46,9 @@ def ranked(request: dict) -> tuple[Intent, list[dict], int]:
     """
     wants = Intent.model_validate(request["intent"])
     houses = retrieve.matching_houses(wants)
+    likeness = embeddings.matches(request["id"], [h["id"] for h in houses]) if wants.nice_to_have.wishes else {}
+    for h in houses:
+        h["wish_match"] = likeness.get(h["id"])
     ordered = rank.order(houses, wants)
     total, ordered = len(ordered), ordered[:SHOW_AT_MOST]
     gone = set(request["shown_ids"]) - {h["id"] for h in houses}
@@ -89,7 +94,7 @@ def as_json(h: dict, winner: dict | None, pairs: list[dict]) -> dict:
                        "in_use": f["id"] in in_use} for f in facts]})
     lost = [] if winner is None or h["id"] == winner["id"] else rank.why_lost(h, winner)
     return {"id": h["id"], "name": rank.name(h), "city": h["city"], "fresh": h["fresh"], "last_seen_at": h["last_seen_at"],
-            "score": h["score"], "checks": h["checks"], "nice": h["nice"], "fields": fields, "lost_because": lost,
+            "score": h["score"], "wish_match": h.get("wish_match"), "checks": h["checks"], "nice": h["nice"], "fields": fields, "lost_because": lost,
             "dropped": verify.dropped(h["checks"]), "has_broker_number": bool(h["broker_phone"]),
             "merged": [{"other": p["other_id"], "reasons": p["reasons"]} for p in _live_merges(h["id"], pairs)],
             "maybe_same_as": sorted({p["other_id"] if p["kept_id"] == h["id"] else p["kept_id"] for p in pairs

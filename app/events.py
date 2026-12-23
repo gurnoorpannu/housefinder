@@ -4,7 +4,7 @@ SKIP LOCKED lets several workers read the table together: each takes a different
 instead of waiting. A worker borrows a row for LEASE_SECONDS. If it crashes, the time
 runs out and another worker picks the row up, so handlers must be safe to run twice.
 """
-from app import db, ingest, resolver, store, trace
+from app import db, embeddings, resolver, store, trace
 
 MAX_ATTEMPTS = 4
 LEASE_SECONDS = 90
@@ -28,6 +28,7 @@ def claim() -> dict | None:
 
 
 def handle_document(payload: dict) -> None:
+    from app import ingest          # here, because ingest also adds events
     ingest.read_documents([payload["document_id"]])
 
 
@@ -44,7 +45,11 @@ def handle_facts(payload: dict) -> None:
             resolver.resolve(conn, house["id"])
 
 
-HANDLERS = {"document": handle_document, "facts": handle_facts}
+def handle_embed(payload: dict) -> None:
+    embeddings.embed_listing(payload["listing_id"])
+
+
+HANDLERS = {"document": handle_document, "facts": handle_facts, "embed": handle_embed}
 
 
 def work_once() -> bool:

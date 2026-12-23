@@ -1,4 +1,5 @@
-"""Evals: uv run python -m evals.run
+"""Evals: uv run python -m evals.run            (20 requests, used while building)
+       uv run python -m evals.run holdout    (10 requests, never used to improve the code)
 
 15 made-up houses go through the real pipeline (queue, reader, checks), then 20 requests are asked.
 Answers are compared with `truth` in houses.json, written by hand, never with our own database.
@@ -61,7 +62,8 @@ def load_houses(houses: list[dict]) -> dict[int, dict]:
 
 def main() -> None:
     houses = json.loads((HERE / "houses.json").read_text())
-    asks = json.loads((HERE / "requests.json").read_text())
+    held_out = "holdout" in sys.argv
+    asks = json.loads((HERE / ("holdout.json" if held_out else "requests.json")).read_text())
     with psycopg.connect(f"{SERVER}/postgres", autocommit=True) as conn:
         conn.execute("DROP DATABASE IF EXISTS housefinder_eval WITH (FORCE)")
         conn.execute("CREATE DATABASE housefinder_eval")
@@ -128,7 +130,7 @@ def main() -> None:
     slow = db.row("SELECT count(*) AS n FROM traces WHERE kind = 'request' AND finished_at - started_at > interval '15 seconds'")["n"]
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=HERE).stdout.strip()
     lines = [
-        f"# Eval report, {date.today()}", "",
+        f"# Eval report, {date.today()}" + (" (held-out requests)" if held_out else ""), "",
         f"- Read by: **{reader}**", f"- Code: after commit {commit or 'unknown'}",
         f"- Data: {len(houses)} made-up houses, {len(asks)} requests. Web search was off.", "",
         "| Measure | Result | Target |", "|---|---|---|",
@@ -146,7 +148,7 @@ def main() -> None:
         lines += [f"- Request {ask['id']}, \"{' / '.join(ask['say'])}\""] + [f"  - {p}" for p in problems]
     lines += [f"- Wrong fact: {w}" for w in wrong_facts] or ([] if failures else ["Nothing."])
     report = "\n".join(lines) + "\n"
-    out = HERE / "results" / ("ai.md" if llm.current() else "rules.md")
+    out = HERE / "results" / (("ai" if llm.current() else "rules") + ("_holdout" if held_out else "") + ".md")
     out.parent.mkdir(exist_ok=True)
     out.write_text(report)
     print(report + f"\nSaved to {os.path.relpath(out)}")

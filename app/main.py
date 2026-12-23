@@ -2,12 +2,15 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
+from urllib.parse import parse_qsl
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from app import calls, chat, connectors, db, providers, resolver
+from app import calls, chat, connectors, db, providers, resolver, twilio_call
+from app.config import settings
 
 STATIC = Path(__file__).parent.parent / "static"
 
@@ -20,6 +23,14 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="House Finder", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def only_this_computer(request: Request, call_next):
+    """There is no login, so the app answers only on this computer. A public tunnel reaches just the Twilio address."""
+    if request.url.hostname not in ("127.0.0.1", "localhost", "testserver") and not request.url.path.startswith("/twilio/"):
+        return JSONResponse({"detail": "Not available here"}, 403)
+    return await call_next(request)
 
 
 def page(name: str) -> FileResponse:
@@ -180,3 +191,15 @@ def one_trace(trace_id: str):
     found = db.row("SELECT * FROM traces WHERE id = %s", (trace_id,)) or _missing()
     # Steps are saved when they end, so order by start time to show the outer step first.
     return found | {"steps": db.rows("SELECT * FROM trace_steps WHERE trace_id = %s ORDER BY started_at, id", (trace_id,))}
+
+
+# ---------- Twilio (only used when CALL_PROVIDER=twilio) ----------
+
+@app.post("/twilio/voice/{job_id}")
+async def twilio_voice(job_id: int, request: Request, silences: int = 0):
+    form = {k: str(v) for k, v in parse_qsl((await request.body()).decode(), keep_blank_values=True)}
+    url = settings.public_base_url + request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    if not twilio_call.signature_ok(url, form, request.headers.get("X-Twilio-Signature", "")):
+        raise HTTPException(403, "Bad signature")
+    reply = await run_in_threadpool(twilio_call.voice_reply, job_id, form.get("SpeechResult"), silences)
+    return Response(reply, media_type="application/xml")

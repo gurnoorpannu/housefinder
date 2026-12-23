@@ -1,0 +1,12 @@
+[
+  {"id": 101, "say": ["Need a three bedroom place in Mohali, can stretch to 88 lakhs"], "must": {"city": "Mohali", "bhk": [3], "max_price_inr": 8800000}},
+  {"id": 102, "say": ["pune wakad side 2bhk, 72L se upar nahi"], "must": {"city": "Pune", "localities": ["Wakad"], "bhk": [2], "max_price_inr": 7200000}},
+  {"id": 103, "say": ["bhai mohali mein do bedroom ka flat dekh rahe hain, pachaas lakh tak"], "must": {"city": "Mohali", "bhk": [2], "max_price_inr": 5000000}},
+  {"id": 104, "say": ["Any 3BHK in Bengaluru close to the metro for less than 1.4 crore?"], "must": {"city": "Bengaluru", "bhk": [3], "max_price_inr": 14000000}, "nice": ["near_metro"]},
+  {"id": 105, "say": ["We are retired and can't climb stairs, so ground or first floor only. 3 BHK Mohali 80 lakh"], "must": {"city": "Mohali", "bhk": [3], "max_price_inr": 8000000, "max_floor": 1}},
+  {"id": 106, "say": ["I have 1 crore. Pune. Parking non-negotiable."], "must": {"city": "Pune", "max_price_inr": 10000000, "features": ["parking"]}},
+  {"id": 107, "say": ["3bhk in mohali 95 lakh", "actually ground floor is fine but it must have a lift"], "must": {"city": "Mohali", "bhk": [3], "max_price_inr": 9500000, "features": ["lift"]}},
+  {"id": 108, "say": ["what do you have in gurgaon?"], "ask": ["budget"]},
+  {"id": 109, "say": ["2 BHK Electronic City Bangalore 75 lakh, do not show under construction"], "must": {"city": "Bengaluru", "localities": ["Electronic City"], "bhk": [2], "max_price_inr": 7500000, "features": ["ready_to_move"]}},
+  {"id": 110, "say": ["Flat in Mohali above 1500 sqft, 3 or 4 bhk, budget 1.5 cr"], "must": {"city": "Mohali", "bhk": [3, 4], "min_area_sqft": 1500, "max_price_inr": 15000000}}
+]
