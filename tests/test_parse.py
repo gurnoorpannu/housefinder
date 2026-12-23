@@ -12,7 +12,7 @@ def values(field, text):
 @pytest.mark.parametrize("text, expected", [
     ("₹85 lakh", [8500000]), ("85 lac negotiable", [8500000]), ("Rs. 62L", [6200000]), ("₹85,00,000", [8500000]),
     ("1.2 Cr", [12000000]), ("1 cr 20 lakh", [12000000]), ("dedh crore", [15000000]),
-    ("75-90 lakh", []), ("from ₹75 lakh", []), ("75 lakh onwards", []), ("₹5,500 per sqft", []),
+    ("75-90 lakh", []), ("from ₹75 lakh", []), ("75 lakh onwards", []), ("₹75.24 L* Onwards", []), ("₹84 L", [8400000]), ("₹5,500 per sqft", []),
     ("booking amount 5 lakh, demand 85 lakh", [8500000]), ("rent 45000", []),
     ("78 lakh + 3 lakh parking", [7800000]),
 ])
@@ -21,7 +21,7 @@ def test_price(text, expected):
 
 
 @pytest.mark.parametrize("text, expected", [
-    ("ground floor", [0]), ("not ground floor", []), ("ground floor nahi", []), ("2nd floor", [2]), ("4 of 10 floors", [4]),
+    ("ground floor", [0]), ("not ground floor", []), ("ground floor nahi", []), ("2nd floor", [2]), ("4 of 10 floors", [4]), ("6th of 11 Floors", [6]),
     ("teesri manzil", [3]), ("floor no 5", [5]), ("10 floors", []), ("G+3 building", []), ("ground floor parking", []),
 ])
 def test_floor(text, expected):
@@ -37,6 +37,11 @@ def test_floor(text, expected):
 ])
 def test_other_fields(field, text, expected):
     assert values(field, text) == expected
+
+
+def test_known_area_comes_before_a_phase_number():
+    from app.rules import places
+    assert places("3 BHK Flat in Phase 1, Whitefield")[0].group(0) == "Whitefield"
 
 
 def test_places():

@@ -1,7 +1,7 @@
 # Eval report, 2026-12-23
 
 - Read by: **simple text rules (no LLM_API_KEY, so the AI was NOT measured)**
-- Code: after commit 8ab4df5
+- Code: after commit dd75dae
 - Data: 15 made-up houses, 20 requests. Web search was off.
 
 | Measure | Result | Target |

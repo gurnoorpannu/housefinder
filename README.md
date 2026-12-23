@@ -106,13 +106,15 @@ All 15 homes are made up. Reports: [rules.md](evals/results/rules.md), [rules_ho
 
 - The 20 requests were used while building, so that column is flattering. Their first run had 1 violation, since fixed.
 - The held-out requests were never used to improve the code. That column is the honest one.
-- The times say nothing about the 15-second target, because no AI or web call was made. With a key, run the evals again:
+- The times say nothing about the 15-second target, because the evals made no AI or web call. With a key, run the evals again:
   the results go to `evals/results/ai.md`.
 
 ## What is simulated or untested
 
 - **Broker calls are simulated.** You play the broker on `/broker`. No phone is used, and the pages say so.
-- **Gemini, Firecrawl and Twilio were tested only with fakes**, never with the real services.
+- **Gemini and Twilio were tested only with fakes**, never with the real services.
+- **Firecrawl was tested for real** on 23 December 2026: 4 searches (Mohali, Pune, Bengaluru, Noida), about 3 seconds each, in no-AI mode.
+  They gave 17 homes. Each was compared by eye with its source text: none mixed two homes, and two smaller misreadings were fixed.
 - **`docker compose up` was not run on the build machine**, which had no Docker. The app was tested on Postgres 16 with pgvector.
   The image in `docker-compose.yml` is Postgres 17 and has an Apple silicon version.
 - `samples/`, `evals/` and `tests/fixtures/` hold made-up homes.
@@ -126,7 +128,8 @@ All 15 homes are made up. Reports: [rules.md](evals/results/rules.md), [rules_ho
 
 ## Known limits
 
-- Web search gives only short texts, and many results describe many homes. Those are skipped, so pasted messages give better data.
+- Web search gives only short texts. Many are index pages that mention several homes; they are cut into one-home pieces, and unclear
+  pieces are skipped. Floor or price is often missing, and the link opens the index page, not the home. Pasted messages give better data.
 - "Confirmed" means a source says so. A broker can still be wrong or lie.
 - "Last seen" is when we saw the text, not proof that the home is still for sale.
 - If the AI misreads a requirement, the results follow the misreading. That is why the page shows "How I understood you".

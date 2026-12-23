@@ -47,7 +47,7 @@ _MONEY = re.compile(
     re.I)
 _WORDS = {"ek": 1, "sawa": 1.25, "sava": 1.25, "dedh": 1.5, "do": 2, "dhai": 2.5, "teen": 3}
 _NOT_PRICE_BEFORE = re.compile(
-    r"booking|token|maintenance|emi|loan|deposit|rent|down\s*payment|registry|stamp|brokerage|commission|charges|discount")
+    r"booking|token|\bavg|average|maintenance|emi|loan|deposit|rent|down\s*payment|registry|stamp|brokerage|commission|charges|discount")
 _NOT_PRICE_AFTER = re.compile(
     r"^\s*/?-?\s*(?:per|/|a)\s*(?:sq|gaj|yd|yard|month)"
     r"|^\s*(?:booking|token|maintenance|emi|loan|deposit|rent|discount|down\s*payment|extra|(?:for\s+)?(?:car\s+)?parking)")
@@ -77,7 +77,7 @@ def find_price(text: str, asking_only: bool = True) -> list[Hit]:
         if asking_only and (
                 _NOT_PRICE_BEFORE.search(before) or _NOT_PRICE_AFTER.search(after)
                 or _RANGE_BEFORE.search(before) or _RANGE_AFTER.search(after)
-                or _OPEN_ENDED.search(before) or re.match(r"\s*(?:onwards?\b|\+(?!\s*[\d₹]))", after)):
+                or _OPEN_ENDED.search(before) or re.match(r"[\s*]*(?:onwards?\b|\+(?!\s*[\d₹]))", after)):
             continue
         hits.append(Hit(int(round(value)), m.start(), m.end()))
     return hits
@@ -140,7 +140,7 @@ _FLOOR_WORD = r"(?:floor|flr|manzil|mala)\b"
 _FLOOR = re.compile(
     rf"\b(?P<ground>(?:upper\s+)?ground)\s*{_FLOOR_WORD}(?!\s*(?:parking|lobby|shops?|only for))"
     rf"|\b(?P<ord>\d{{1,2}})\s*(?:st|nd|rd|th)\s*{_FLOOR_WORD}"
-    rf"|\b(?P<of>\d{{1,2}})\s*(?:/|of|out of)\s*\d{{1,2}}\s*floors?\b"
+    rf"|\b(?P<of>\d{{1,2}})(?:st|nd|rd|th)?\s*(?:/|of|out of)\s*\d{{1,2}}\s*floors?\b"
     rf"|\bfloor\s*(?:no\.?|number|:|-)\s*(?P<no>\d{{1,2}})\b"
     rf"|\b(?P<word>{'|'.join(_ORDINALS)})\s*{_FLOOR_WORD}", re.I)
 _NEGATED_BEFORE = re.compile(r"\b(?:not|no|without|except|avoid|never|nahi|nahin|bina)\b[\w\s]{0,12}$")

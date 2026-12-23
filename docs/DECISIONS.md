@@ -87,6 +87,13 @@ Property portals do not allow scraping, so result pages are never opened. Firecr
 (`highlights`), so that is switched off, and a test checks it. Searches are cached for 24 hours. The limit of 10 a minute is
 counted in the database, because the web app and the worker share it.
 
+**Index pages.** The first real search returned mostly pages that list many homes, with several homes in one line of text. Reading the line as a
+whole gave one home the price of another. Every quote was real, but the home was not. So code now cuts such text at ";" and "...", and
+accepts facts only from a piece that shows no sign of a second home. Only the city may come from the page title.
+
+- **Why not skip index pages?** Then almost nothing is left: 8 of the first 10 results were skipped, and the 2 that got through were wrong.
+- **Why not let the AI separate them?** It may, but one mistake mixes two homes and the quote check cannot see it.
+
 ## Smaller choices
 
 - **Plain SQL, no ORM:** the interesting parts (`SKIP LOCKED`, checks) are SQL, so it is better to see it.
@@ -105,6 +112,8 @@ counted in the database, because the web app and the worker share it.
 
 6. This guide said a message and its queue row were saved in one transaction, but the code used two. Checking the guide against the
    code showed it. It is fixed and has a test.
+
+7. The first real web search gave two homes, both wrong: facts of neighbours on an index page were mixed. The made-up test data had been too tidy.
 
 ## If this had to grow
 

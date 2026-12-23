@@ -1,5 +1,6 @@
 """Raw text -> proposed houses -> checked facts."""
 import re
+from typing import NamedTuple
 
 from app import llm, parse, proof, rules
 from app.models import HouseClaims
@@ -16,17 +17,59 @@ Rules:
 - Leave out anything the text does not say. Never guess.
 - Skip pages that describe many properties, price ranges or whole projects."""
 
-# "120+ flats", "Flats for sale in Mohali", "2, 3 & 4 BHK": a page about many homes, not one house.
+# "120+ flats", "Flats for sale in Mohali", "2, 3 & 4 BHK": words about many homes, not one house.
 _MANY = re.compile(r"\b\d[\d,]*\s*\+?\s*(?:\d\s*bhk\s*)?(?:flats|properties|apartments|listings|results|houses|homes|projects)\b"
                    r"|\b(?:flats|properties|apartments|houses|homes|projects)\s+(?:for\s+sale\s+)?in\b", re.I)
+# Titles of index pages: "3 BHK Flats Between 90 Lakhs to 1 Crore", "Property for sale in Mohali Below 90 Lakhs"
+_INDEX_TITLE = re.compile(r"\b(?:flats|apartments|propert(?:y|ies)|houses|villas|projects)\b|\b(?:below|under|between|within)\b", re.I)
+# Search engines join separate bits of a page with ";" or "...". Text on both sides may be about different homes.
+_JOIN = re.compile(r"\s*;\s+|\s*(?:\.{3}|…)\s*|\n+")
+_SENTENCE = re.compile(r"(?<=[\w)])\.\s+(?=[A-Z₹\d])")
+_SECTOR = re.compile(r"\b(?:sector|sec|phase)[\s-]*\d+\w?\b", re.I)
+
+
+class Part(NamedTuple):
+    """A piece of a document that is safe to read on its own."""
+    doc: dict
+    text: str
 
 
 def many_homes(text: str) -> bool:
-    return bool(_MANY.search(text)) or len({h.value for h in parse.find_bhk(text)}) > 1
+    return bool(_MANY.search(text)) or len(_values("bhk", text)) > 1
 
 
 def _values(field: str, text: str) -> set:
     return {h.value for h in parse.find(field, text)}
+
+
+def _mixed(text: str) -> bool:
+    """Signs that one piece of text is about more than one home."""
+    return (any(len(_values(f, text)) > 1 for f in ("bhk", "price_inr", "floor"))
+            or len(re.findall(r"\bfor\s+sale\b", text, re.I)) > 1
+            or len({parse.clean_place(m) for m in _SECTOR.findall(text)}) > 1)
+
+
+def is_index(text: str) -> bool:
+    """A web result about a page that lists many homes."""
+    return many_homes(text) or bool(_INDEX_TITLE.search(text.split("\n")[0])) or _mixed(text)
+
+
+def web_parts(text: str) -> list[str]:
+    """The pieces of a web result that are each about one home.
+
+    A result for an index page can mention several homes in one line. Reading it as a whole
+    would give one home the price of another, with real quotes. So we cut it up, and keep
+    only pieces that show no sign of a second home.
+    """
+    if not is_index(text):
+        return [text] if parse.find_bhk(text) else []
+    parts = []
+    for piece in _JOIN.split(text.partition("\n")[2]):       # the title describes the page, not one home
+        while (cut := _SENTENCE.search(piece)) and many_homes(piece[:cut.start()]):
+            piece = piece[cut.end():]                        # drop "Find over 100 flats in Mohali."
+        if parse.find_bhk(piece) and not many_homes(piece) and not _mixed(piece):
+            parts.append(piece.strip())
+    return parts
 
 
 def check_house(house, text: str) -> tuple[list[dict], list[dict], str | None]:
@@ -54,6 +97,12 @@ def check_house(house, text: str) -> tuple[list[dict], list[dict], str | None]:
     return facts, rejected, None
 
 
+def _city_from_title(doc: dict) -> list[dict]:
+    title = doc["masked_text"].split("\n")[0]
+    hits = parse.find_city(title) if doc["source_type"] == "web_search" else []
+    return [{"field": "city", "value": hits[0].value, "quote": title[hits[0].start:hits[0].end]}] if len({h.value for h in hits}) == 1 else []
+
+
 def houses_in(docs: list[dict]) -> dict[int, list[list[dict]]]:
     """Read many documents with one AI call. Returns document id -> list of houses -> facts.
 
@@ -61,15 +110,14 @@ def houses_in(docs: list[dict]) -> dict[int, list[list[dict]]]:
     """
     out: dict[int, list[list[dict]]] = {d["id"]: [] for d in docs}
     with step("read houses from text") as s:
-        useful = []
-        for d in docs:       # cheap checks first, so the AI is not paid to read index pages
-            if d["source_type"] == "web_search" and (many_homes(d["masked_text"]) or not parse.find_bhk(d["masked_text"])):
-                continue
-            useful.append(d)
-        s.note(documents=len(docs), skipped_not_one_house=len(docs) - len(useful))
+        useful: list[Part] = []
+        for d in docs:       # done by code first, so the AI is not paid to read index pages
+            texts = web_parts(d["masked_text"]) if d["source_type"] == "web_search" else [d["masked_text"]]
+            useful += [Part(d, t) for t in texts]
+        s.note(documents=len(docs), parts_about_one_home=len(useful))
         if not useful:
             return out
-        texts, ai = [d["masked_text"] for d in useful], llm.current()
+        texts, ai = [p.text for p in useful], llm.current()
         if ai:
             data = "\n\n".join(f'<document number="{i}">\n{t}\n</document>' for i, t in enumerate(texts, 1))
             claims = ai.structured(PROMPT, data, HouseClaims, s)
@@ -80,18 +128,22 @@ def houses_in(docs: list[dict]) -> dict[int, list[list[dict]]]:
             if not 1 <= house.document <= len(useful):
                 refused.append("the AI named a document that does not exist")
                 continue
-            doc = useful[house.document - 1]
-            facts, bad, reason = check_house(house, doc["masked_text"])
+            doc, text = useful[house.document - 1]
+            facts, bad, reason = check_house(house, text)
             rejected += bad
-            used = used_blocks.setdefault(doc["id"], [])       # places in the text that already belong to a house
-            free = [(a, b) for a, b in proof.spans(doc["masked_text"], house.block) or [(0, len(doc["masked_text"]))]
+            used = used_blocks.setdefault(house.document, [])      # places in the text that already belong to a house
+            free = [(a, b) for a, b in proof.spans(text, house.block) or [(0, len(text))]
                     if all(b <= x or y <= a for x, y in used)]
             if not reason and not free:
                 reason = "the same part of the text was used for two houses"
+            if not reason and used and doc["source_type"] == "web_search":
+                reason = "one piece of a web result can hold only one house"
             if reason:
                 refused.append(reason)
                 continue
             used.append(free[0])
+            if not any(f["field"] == "city" for f in facts):       # a page titled "Flats in Mohali" does tell us the city
+                facts += _city_from_title(doc)
             out[doc["id"]].append(facts)
         s.note(read_by="AI" if ai else "simple rules", houses=sum(map(len, out.values())),
                rejected_claims=rejected[:20], refused_houses=refused[:20])

@@ -31,7 +31,9 @@ ANY_BUDGET = re.compile(r"any budget|no (?:budget )?limit|budget (?:is )?no|budg
 
 
 def places(text: str) -> list[re.Match]:
-    return sorted([*_NUMBERED_PLACE.finditer(text), *_KNOWN.finditer(text)], key=lambda m: m.start())
+    """Localities in reading order, but "Phase 1" last: in "Phase 1, Whitefield" the useful name is Whitefield."""
+    return sorted([*_NUMBERED_PLACE.finditer(text), *_KNOWN.finditer(text)],
+                  key=lambda m: (m.group(0).lower().startswith("ph"), m.start()))
 
 
 def read_request(text: str, previous: Intent | None) -> Intent:

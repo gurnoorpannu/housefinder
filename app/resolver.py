@@ -5,6 +5,7 @@ only when everything important matches. If something is missing we only write do
 "possible duplicate". Every decision is logged with its reasons, and a merge can be undone.
 """
 from app import db, store
+from app.extract import is_index
 from app.parse import rupees, same_place
 
 AREA_TOLERANCE = 0.02      # 2%: brokers round 1,648 to 1,650
@@ -111,10 +112,13 @@ def resolve(conn, listing_id: int) -> int:
 
 
 def _same_web_page(conn, a: int, b: int) -> bool:
-    return bool(conn.execute(
-        """SELECT 1 FROM facts f1 JOIN documents d1 ON d1.id = f1.document_id AND d1.source_type = 'web_search',
-                         facts f2 JOIN documents d2 ON d2.id = f2.document_id
-           WHERE f1.listing_id = %s AND f2.listing_id = %s AND d1.url = d2.url LIMIT 1""", (a, b)).fetchone())
+    """The same page about ONE home, seen again. Two homes from one index page do not count."""
+    pages = conn.execute(
+        """SELECT d1.masked_text AS a, d2.masked_text AS b
+           FROM facts f1 JOIN documents d1 ON d1.id = f1.document_id AND d1.source_type = 'web_search',
+                facts f2 JOIN documents d2 ON d2.id = f2.document_id
+           WHERE f1.listing_id = %s AND f2.listing_id = %s AND d1.url = d2.url LIMIT 1""", (a, b)).fetchone()
+    return bool(pages) and not is_index(pages["a"]) and not is_index(pages["b"])
 
 
 def unmerge(listing_id: int) -> bool:

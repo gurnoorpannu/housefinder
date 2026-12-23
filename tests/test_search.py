@@ -142,3 +142,44 @@ def test_rules_mode_reads_the_saved_results(saved_search):
 def test_every_label_exists():
     from app.parse import FEATURES
     assert set(verify.LABEL) == set(FEATURES)
+
+
+# ---------- index pages: several homes in one search result (found with the first real search) ----------
+
+INDEX = {"title": "3 BHK Flats Between 80 Lakhs to 1 Crore in Mohali",
+         "text": "3 BHK Flat for Sale in Sector 91, Mohali. Sector 91, Mohali · ₹ 84 L · 1650 · 6th of 11 Floors ; "
+                 "3 BHK Flat for Sale in Rose Enclave, Mohali. ... 3 BHK Villa for Sale in Sector 92 Mohali | 90 Sq. Yards. Price"}
+
+
+def read_web(title, text, url="https://example.com/list"):
+    doc = store.save_document("web_search", f"{title}\n{text}", url)
+    from app import ingest
+    return [db.row("SELECT * FROM listings WHERE id = %s", (i,)) for i in ingest.read_documents([doc["id"]])]
+
+
+def test_homes_on_an_index_page_are_never_mixed():
+    first, second = read_web(INDEX["title"], INDEX["text"])
+    assert (first["locality"], first["price_inr"], first["floor"], first["building"]) == ("Sector 91", 8400000, 6, None)
+    assert (second["locality"], second["price_inr"], second["area_sqft"]) == ("Sector 92", None, 810)
+
+
+def test_summary_sentence_of_an_index_page_is_skipped():
+    [house] = read_web("3 BHK Flats under 90 Lakhs in Sector 93 Mohali",
+                       "Find over 5 3 BHK Flats for sale in Sector 93 Mohali under 90 Lakhs. ₹84.5 Lac 3 BHK. Ready to Move Airport Road. size 1700sqft.")
+    assert (house["price_inr"], house["area_sqft"], house["locality"], house["city"]) == (8450000, 1700, "Airport Road", "Mohali")
+
+
+def test_a_piece_with_two_homes_is_refused_even_if_the_ai_reads_it(ai):
+    fake = ai()           # any AI call would fail: code refuses the text first
+    assert read_web("3 BHK in Mohali", "3 BHK Sector 91 at 84 lakh, 3 BHK Sector 92 at 88 lakh") == [] and fake.sent == []
+
+
+def test_two_homes_from_the_same_index_page_do_not_merge():
+    read_web("3 BHK Flats in Mohali", "3 BHK Flat Sector 91 Mohali, 1650 sq ft")
+    read_web("3 BHK Flats in Mohali", "3 BHK Flat Sector 91 Mohali, ₹ 84 L")
+    assert len(db.rows("SELECT 1 FROM listings WHERE merged_into IS NULL")) == 2
+
+
+def test_styled_letters_are_read_as_normal_ones():
+    doc = store.save_document("broker_message", "𝟑 𝐁𝐇𝐊 at 𝟖𝟓 𝐋𝐚𝐤𝐡")
+    assert doc["masked_text"] == "3 BHK at 85 Lakh"

@@ -1,6 +1,7 @@
 """Saves documents, houses and facts, and works out each house's current values."""
 import hashlib
 import json
+import unicodedata
 from datetime import datetime
 
 from app import db
@@ -24,6 +25,7 @@ def save_document_in(conn, source_type: str, text: str, url: str | None = None, 
 
     Phone numbers are cut out here, before anything else (the AI, traces) sees the text.
     """
+    text = unicodedata.normalize("NFKC", text)       # styled letters (WhatsApp bold, "𝟗𝟎 𝐋𝐚𝐤𝐡") become normal ones
     phone, masked = find_phone(text), mask_phones(text).strip()
     key = hashlib.sha256("|".join([source_type, url or "", phone or "", squash(masked)]).encode()).hexdigest()
     doc = conn.execute(
