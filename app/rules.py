@@ -128,7 +128,12 @@ def read_answers(asked: list[dict]) -> AnswerClaims:
     """asked = [{"no", "field", "answer"}]"""
     claims = []
     for q in asked:
-        found = parse.find_in_answer(q["field"], q["answer"])
-        if len(found) == 1:
-            claims.append(AnswerClaim(question_no=q["no"], field=q["field"], value=found.pop(), quote=q["answer"]))
+        found = {q["field"]: parse.find_in_answer(q["field"], q["answer"])}
+        if q["field"] == "locality" and (named := places(q["answer"])):
+            found["locality"] = {named[0].group(0)}
+        for extra in ("price_inr", "floor", "area_sqft"):       # "yes, but now it is 88 lakh"
+            if extra != q["field"]:
+                found[extra] = {h.value for h in parse.find(extra, q["answer"])}
+        claims += [AnswerClaim(question_no=q["no"], field=field, value=values.pop(), quote=q["answer"])
+                   for field, values in found.items() if len(values) == 1]
     return AnswerClaims(answers=claims)

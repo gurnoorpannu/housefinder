@@ -2,7 +2,7 @@
 import signal
 import time
 
-from app import db, events
+from app import calls, db, events
 
 running = True
 
@@ -18,7 +18,7 @@ def main() -> None:
     print("Worker started.")
     while running:
         try:
-            busy = events.work_once()
+            busy = events.work_once() | calls.work_once()     # "|" runs both every time
         except Exception as e:                  # for example, the database is restarting
             print(f"Worker problem, trying again: {type(e).__name__}")
             time.sleep(2)

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trace</title><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><h1>Trace</h1><a href="/">House Finder</a><a href="/trace/all">All traces</a></header>
+<main class="single"><section id="out"></section></main>
+<script src="/common.js"></script>
+<script>
+const id = location.pathname.split("/").pop(), out = document.getElementById("out");
+const secs = t => t.finished_at ? ((new Date(t.finished_at) - new Date(t.started_at)) / 1000).toFixed(2) + " s" : "not finished";
+(async () => {
+  if (id === "all") {
+    const all = await api("/api/traces");
+    return out.append(el("div", { class: "card" }, el("h2", {}, "Last 50 traces"), el("table", {},
+      el("tr", {}, ["Trace", "What", "Started", "Time", "Errors"].map(h => el("th", { scope: "col" }, h))),
+      all.map(t => el("tr", {}, el("td", {}, el("a", { href: "/trace/" + t.id }, t.id)), el("td", {}, t.kind), el("td", {}, ago(t.started_at)), el("td", {}, secs(t)), el("td", {}, t.errors))))));
+  }
+  const t = await api("/api/traces/" + encodeURIComponent(id)), sum = k => t.steps.reduce((n, s) => n + s[k], 0);
+  out.append(el("div", { class: "card" }, el("h2", {}, t.kind + ": " + secs(t)),
+    el("p", { class: "soft" }, "Tokens: " + sum("tokens_in") + " in, " + sum("tokens_out") + " out. Errors: " + t.steps.filter(s => s.error).length + ". A step can contain other steps, so times can overlap.")));
+  for (const s of t.steps) out.append(el("div", { class: "card" }, el("h3", {}, s.name + " ", el("span", { class: "soft" }, s.duration_ms + " ms" + (s.tokens_in ? " · " + s.tokens_in + " tokens in, " + s.tokens_out + " out" : ""))),
+    s.error ? el("p", { class: "note error" }, s.error) : null,
+    el("table", {}, Object.entries(s.detail).map(([k, v]) => el("tr", {}, el("th", { scope: "row" }, k.replaceAll("_", " ")), el("td", {}, typeof v === "object" ? JSON.stringify(v) : String(v)))))));
+})().catch(e => out.append(el("div", { class: "note error" }, e.message)));
+</script>
+</body>
+</html>

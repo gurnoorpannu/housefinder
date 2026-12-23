@@ -114,7 +114,8 @@ CREATE TABLE IF NOT EXISTS call_jobs (
     idempotency_key  TEXT NOT NULL UNIQUE,
     provider_call_id TEXT,
     approved_at      TIMESTAMPTZ,
-    attempts         INT NOT NULL DEFAULT 0,
+    attempts         INT NOT NULL DEFAULT 0,    -- how often we dialled
+    failures         INT NOT NULL DEFAULT 0,    -- errors in a row in the current step
     run_after        TIMESTAMPTZ NOT NULL DEFAULT now(),
     locked_until     TIMESTAMPTZ,
     last_error       TEXT,

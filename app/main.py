@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from app import chat, connectors, db, resolver
+from app import calls, chat, connectors, db, providers, resolver
 
 STATIC = Path(__file__).parent.parent / "static"
 
@@ -50,12 +50,12 @@ class Message(BaseModel):
 
 @app.post("/api/requests")
 def new_request(body: Message):
-    return chat.results(chat.handle_message(body.text, body.chat_id))
+    return get_request(chat.handle_message(body.text, body.chat_id))
 
 
 @app.get("/api/requests/{request_id}")
 def get_request(request_id: int):
-    return chat.results(request_id) or _missing()
+    return (chat.results(request_id) or _missing()) | {"calls": calls.for_request(request_id)}
 
 
 def _missing():
@@ -93,3 +93,90 @@ class Unmerge(BaseModel):
 @app.post("/api/unmerge")
 def unmerge(body: Unmerge):
     return {"ok": resolver.unmerge(body.listing_id)}
+
+
+# ---------- action plane ----------
+
+class HousesToAsk(BaseModel):
+    house_ids: list[int] | None = None
+
+
+@app.post("/api/requests/{request_id}/calls")
+def plan_calls(request_id: int, body: HousesToAsk):
+    """Write call plans. This calls nobody."""
+    return {"notes": _allowed(calls.prepare, request_id, body.house_ids)}
+
+
+class Approval(BaseModel):
+    questions_seen: list[str]
+
+
+@app.post("/api/calls/{job_id}/approve")
+def approve(job_id: int, body: Approval):
+    _allowed(calls.approve, job_id, body.questions_seen)
+    return {"ok": True}
+
+
+@app.post("/api/calls/{job_id}/decline")
+def decline(job_id: int, body: dict):
+    calls.decline(job_id)
+    return {"ok": True}
+
+
+def _allowed(action, *args):
+    try:
+        return action(*args)
+    except calls.NotAllowed as e:
+        raise HTTPException(409, str(e)) from e
+
+
+# ---------- the simulated broker ----------
+
+@app.get("/broker")
+def broker_page():
+    return page("broker.html")
+
+
+@app.get("/api/broker/calls")
+def broker_calls():
+    found = db.rows("SELECT s.id, s.status, s.job_id, s.created_at FROM simulated_calls s ORDER BY s.id DESC LIMIT 20")
+    for c in found:
+        c["turns"] = db.rows("SELECT speaker, text FROM call_turns WHERE job_id = %s ORDER BY id", (c["job_id"],))
+    return found
+
+
+class BrokerAction(BaseModel):
+    action: Literal["pick_up", "say", "end"]
+    text: str = Field("", max_length=1000)
+
+
+@app.post("/api/broker/calls/{call_id}")
+def broker_action(call_id: int, body: BrokerAction):
+    phone = providers.SimulatedCall()
+    if body.action == "pick_up":
+        phone.pick_up(call_id)
+    elif body.action == "end":
+        phone.end(call_id)
+    elif body.text.strip():
+        phone.say(call_id, body.text.strip())
+    return {"ok": True}
+
+
+# ---------- traces ----------
+
+@app.get("/trace/{trace_id}")
+def trace_page(trace_id: str):
+    return page("trace.html")
+
+
+@app.get("/api/traces")
+def traces():
+    return db.rows("SELECT t.*, (SELECT count(*) FROM trace_steps s WHERE s.trace_id = t.id AND s.error IS NOT NULL) AS errors"
+                   " FROM traces t ORDER BY started_at DESC LIMIT 50")
+
+
+@app.get("/api/traces/{trace_id}")
+def one_trace(trace_id: str):
+    found = db.row("SELECT * FROM traces WHERE id = %s", (trace_id,)) or _missing()
+    # Steps are saved when they end, so order by start time to show the outer step first.
+    return found | {"steps": db.rows("SELECT * FROM trace_steps WHERE trace_id = %s ORDER BY started_at, id", (trace_id,))}

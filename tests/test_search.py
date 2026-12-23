@@ -26,6 +26,13 @@ def test_over_budget_house_never_appears():
     assert [h["id"] for h in retrieve.matching_houses(WANT)] == [good]
 
 
+def test_sql_filters_before_the_verifier(monkeypatch):
+    add("a", city="Mohali", bhk=3, price_inr=9500000, floor=2)
+    add("b", city="Mohali", bhk=2, price_inr=8000000, floor=2)
+    monkeypatch.setattr(verify, "dropped", lambda checks: False)      # switch the second safety net off
+    assert retrieve.matching_houses(WANT) == []
+
+
 def test_unknown_is_kept_and_marked_unknown():
     add("a", city="Mohali", bhk=3, price_inr=8000000)
     [house] = retrieve.matching_houses(WANT)

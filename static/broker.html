@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Broker page (simulated)</title><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><h1>Broker page</h1><a href="/">Back to House Finder</a></header>
+<main class="single"><section>
+  <div class="note">Simulated: no real phone call is made. You play the broker and type the answers. Hinglish is fine.</div>
+  <div id="calls" aria-live="polite"></div>
+</section></main>
+<script src="/common.js"></script>
+<script>
+const STATUS = { ringing: "Ringing", in_progress: "On the call", ended: "Ended", no_answer: "Not answered" };
+let last = "";
+const act = async (id, action, text) => { await api("/api/broker/calls/" + id, { action, text: text || "" }); await load(); };
+
+async function load() {
+  const calls = await api("/api/broker/calls"), json = JSON.stringify(calls);
+  if (json === last) return;                    // do not redraw while the broker is typing
+  last = json;
+  const box = document.getElementById("calls"), typed = document.activeElement.tagName === "INPUT" ? document.activeElement.value : "";
+  box.replaceChildren();
+  if (!calls.length) box.append(el("div", { class: "card" }, el("h2", {}, "No calls yet"), el("p", { class: "soft" }, "Approve a call on the House Finder page. It rings here a second or two later.")));
+  for (const c of calls) {
+    const input = el("input", { "aria-label": "Your answer as the broker", autocomplete: "off", placeholder: "Your answer, e.g. haan ji, teesri manzil" });
+    const form = el("form", { class: "row" }, input, el("button", {}, "Say it"), el("button", { type: "button", class: "plain", onclick: () => act(c.id, "end") }, "Hang up"));
+    form.addEventListener("submit", e => { e.preventDefault(); if (input.value.trim()) act(c.id, "say", input.value); });
+    box.append(el("div", { class: "card" }, el("h2", {}, "Call " + c.id + " ", el("span", { class: "tag " + (c.status === "ringing" ? "unknown" : c.status === "in_progress" ? "confirmed" : "") }, STATUS[c.status])),
+      c.turns.map(t => el("p", {}, el("strong", {}, t.speaker === "agent" ? "AI assistant: " : "You: "), t.text)),
+      c.status === "ringing" ? el("div", { class: "row" }, el("button", { onclick: () => act(c.id, "pick_up") }, "Answer"), el("button", { class: "plain", onclick: () => act(c.id, "end") }, "Do not answer")) : null,
+      c.status === "in_progress" ? form : null));
+    if (c.status === "in_progress") { input.value = typed; input.focus(); }
+  }
+}
+load(); setInterval(() => load().catch(() => {}), 1500);
+</script>
+</body>
+</html>

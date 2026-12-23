@@ -84,6 +84,7 @@ function draw(force) {
     r.nice_to_have.length ? el("p", {}, "Nice to have: ", r.nice_to_have.map(t => [el("span", { class: "tag" }, t), " "])) : null,
     el("a", { class: "soft", href: "/trace/" + r.trace_id }, "See each step and how long it took")));
   out.append(recommendation(r.recommendation));
+  if (r.houses.some(h => !h.dropped)) out.append(callPanel(r));
   for (const h of r.houses) out.append(house(h, r.recommendation));
   if (r.total > r.houses.filter(h => !h.dropped).length) out.append(el("p", { class: "soft" }, "Showing the best of " + r.total + " matches."));
 }
@@ -94,6 +95,30 @@ function recommendation(p) {
     el("h2", {}, (p.kind === "recommended" ? "Recommended: " : "Best so far: ") + p.name),
     el("ul", {}, p.why.map(w => el("li", {}, w))),
     p.waiting_on.length ? el("p", {}, "Not a final recommendation yet. Still unknown: " + p.waiting_on.join(", ") + ".") : null);
+}
+
+const STATE = { needs_approval: "Waiting for your approval", queued: "Approved, waiting to call", calling: "Call in progress",
+  extracting: "Reading the answers", done: "Finished", failed: "Stopped" };
+
+function callPanel(r) {
+  const act = async (path, body) => { try { const d = await api(path, body); $("hint").textContent = (d.notes || []).join(" "); } catch (e) { $("hint").textContent = e.message; } await refresh(); };
+  const box = el("div", { class: "card" }, el("h2", {}, "Ask the brokers"));
+  if (!r.calls.length) return box.append(
+    el("p", { class: "soft" }, "I will write the questions for what is still unknown. Nobody is contacted until you approve."),
+    el("button", { onclick: () => act("/api/requests/" + r.id + "/calls", {}) }, "Prepare questions")), box;
+  for (const c of r.calls) {
+    const seen = c.questions.map(q => q.text);
+    const waiting = c.state === "queued" && c.attempts > 0;
+    box.append(el("div", {}, el("h3", {}, "Broker call " + c.id + " ", el("span", { class: "tag " + (c.state === "done" ? "confirmed" : c.state === "failed" ? "contradicted" : "unknown") }, waiting ? "Will try again" : STATE[c.state])),
+      c.provider === "simulated" ? el("p", { class: "soft" }, "Simulated: no real phone is used. You play the broker on the ", el("a", { href: "/broker", target: "_blank" }, "broker page"), ".") : el("p", { class: "note" }, "This is a real phone call."),
+      el("ol", {}, seen.map(t => el("li", {}, t))),
+      c.last_error ? el("p", { class: "soft" }, c.last_error) : null,
+      c.state === "needs_approval" ? el("div", { class: "row" },
+        el("button", { onclick: () => act("/api/calls/" + c.id + "/approve", { questions_seen: seen }) }, "Approve and call"),
+        el("button", { class: "plain", onclick: () => act("/api/calls/" + c.id + "/decline", {}) }, "Do not call")) : null,
+      c.turns.length ? el("details", {}, el("summary", {}, "Read the call"), c.turns.map(t => el("p", {}, el("strong", {}, t.speaker === "agent" ? "AI assistant: " : "Broker: "), t.text))) : null));
+  }
+  return box;
 }
 
 function house(h, pick) {

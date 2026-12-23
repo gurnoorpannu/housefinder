@@ -48,6 +48,13 @@ def test_quote_is_read_in_place(ai):
     assert read(ai, claims(floor=(0, "ground floor")) | {"block": text}, text)["floor"] is None
 
 
+def test_value_from_another_place_in_the_text_is_rejected(ai):
+    """95 lakh is really in the text, but not where the quote points."""
+    text = TEXT + " Neighbour flat asks 95 lakh."
+    house = read(ai, claims(price_inr=(9500000, "price ₹85 lakh")) | {"block": text}, text)
+    assert house["price_inr"] is None
+
+
 def test_mixed_houses_are_refused(ai):
     text = "Sector 70 Mohali 3 BHK 85 lakh\nSector 88 Mohali 2 BHK 55 lakh"
     house = {"document": 1, "block": text, "claims": [
