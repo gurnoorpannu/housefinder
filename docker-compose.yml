@@ -1,0 +1,20 @@
+# Only the database runs in Docker. The Python app runs on the Mac through ./run.sh,
+# which is faster to restart and easier to debug.
+services:
+  db:
+    image: pgvector/pgvector:pg17        # has an arm64 build, so it runs natively on M-series chips
+    environment:
+      POSTGRES_USER: housefinder
+      POSTGRES_PASSWORD: housefinder     # local development only; the port is not open to the network
+      POSTGRES_DB: housefinder
+    ports:
+      - "127.0.0.1:5433:5432"            # 5433 so it does not clash with a Postgres already on 5432
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U housefinder"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+volumes:
+  dbdata:

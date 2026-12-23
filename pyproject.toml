@@ -1,0 +1,23 @@
+[project]
+name = "house-finder"
+version = "0.1.0"
+description = "House-finding agent for home buyers in India: the AI proposes, normal code verifies."
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "psycopg[binary,pool]",
+    "pydantic>=2",
+    "httpx",
+    "python-dotenv",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
