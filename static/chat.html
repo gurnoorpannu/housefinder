@@ -40,8 +40,8 @@ $("ask").addEventListener("submit", async e => {
   $("go").disabled = false; $("text").focus({ preventScroll: true });
 });
 
-const WISH = { yes: ["confirmed", "✓"], hint: ["unknown", "~"], no: ["contradicted", "✕"], not_mentioned: ["unknown", "?"] };
-const SAYS = { yes: "", hint: " (only a hint)", no: " (the listing says no)", not_mentioned: ": not mentioned, ask the seller" };
+const WISH = { yes: ["confirmed", "✓"], hint: ["unknown", "~"], no: ["contradicted", "✕"], not_mentioned: ["unknown", "?"], not_checked: ["unknown", "?"] };
+const SAYS = { yes: "", hint: " (only a hint)", no: " (the listing says no)", not_mentioned: ": not mentioned, ask the seller", not_checked: ": not checked this time" };
 
 function reply(r) {
   return el("section", { class: "reply" },

@@ -117,7 +117,7 @@ def home_card(h: dict, n: int, number: str) -> dict:
     if rate:
         lines.insert(1 if h["price_inr"] else 0, verify.show("rate_sqft", rate) + ("" if h["rate_sqft"] else " (price ÷ area)"))
     link, v = chat.link_to(h), None if number in ("none", "count") else value(h, number)
-    return {"number": n, "id": h["id"], "compared": verify.show(number, v) if v is not None else "", "compared_by": LABEL.get(number, ""), "name": rank.name(h) + ("" if h["locality"] or h["building"] else " (area not stated)"), "city": h["city"], "facts": lines,
+    return {"number": n, "id": h["id"], "compared": verify.show(number, v) if v is not None else "", "compared_by": LABEL.get(number, ""), "name": (rank.name(h) if h["bhk"] or h["locality"] or h["building"] else "Home") + ("" if h["locality"] or h["building"] else " (area not stated)"), "city": h["city"], "facts": lines,
             "area_type": (h["area_type"] or "").replace("_", " ") or None, "unknown": h.get("unknown", []),
             "wishes": h.get("wishes", []), "text": meanings.text_of(h)[:450], "url": link and link["url"], "many_homes": bool(link and link["many_homes"])}
 
@@ -131,7 +131,8 @@ def group_card(r: dict, n: int, p: planner.Plan) -> dict:
 
 
 VERDICT = {"yes": "yes, the listing says:", "hint": "only a hint, the listing says:", "no": "no, the listing says:",
-           "not_mentioned": "the listing does not mention it"}
+           "not_mentioned": "the listing does not mention it",
+           "not_checked": "NOT CHECKED, the text could not be read this time"}
 
 
 class Answer(BaseModel):
@@ -161,21 +162,22 @@ def plain_answer(cards: list[dict]) -> str:
     out = [f"{first} {c['number']} comes first: {c['name']} ({', '.join(c['facts'])})." if c is cards[0] else
            f"Then number {c['number']}: {c['name']} ({', '.join(c['facts'])})." for c in cards[:3]]
     for w in cards[0]["wishes"]:
-        out.append(f"Its listing does not mention “{w['wish']}”." if w["verdict"] == "not_mentioned"
+        out.append(f"I could not check “{w['wish']}” in its text this time." if w["verdict"] == "not_checked"
+                   else f"Its listing does not mention “{w['wish']}”." if w["verdict"] == "not_mentioned"
                    else f"About “{w['wish']}” its listing says: “{w['quote']}”.")
     return " ".join(out)
 
 
-def write_answer(text: str, cards: list[dict], about: str) -> str:
+def write_answer(text: str, cards: list[dict], about: str, notes: list[str]) -> str:
     rows = json.dumps([{k: v for k, v in c.items() if k not in ("id", "url", "many_homes", "wishes", "compared", "compared_by") and v}
                        | {"wishes": [f"{w['wish']}: {VERDICT[w['verdict']]} {w['quote']}".strip() for w in c["wishes"]]} for c in cards], ensure_ascii=False)
     with step("write the answer") as s:
         try:
-            said = llm.current().structured(PROMPT, f"Question: {text}\nHow it was worked out: {about}\n\nHomes or areas:\n{rows}", Answer, s).answer.strip()
+            said = llm.current().structured(PROMPT, f"Question: {text}\nHow it was worked out: {about}\nProblems to mention: {" ".join(notes) or "none"}\n\nHomes or areas:\n{rows}", Answer, s).answer.strip()
         except llm.LLMError as e:
             s.note(ai_failed=str(e))
             return plain_answer(cards)
-        allowed = _numbers(rows) | _numbers(text) | _numbers(about) | {str(i) for i in range(len(cards) + 1)}
+        allowed = _numbers(rows) | _numbers(text) | _numbers(about) | _numbers(" ".join(notes)) | {str(i) for i in range(len(cards) + 1)}
         if made_up := _numbers(said) - allowed:
             s.note(refused_answer=said, numbers_not_in_data=sorted(made_up))
             return plain_answer(cards)
@@ -255,7 +257,7 @@ def _run(p: planner.Plan, text: str, earlier: list[dict], out: dict) -> None:
     else:
         out["cards"] = [home_card(h, n, p.number) for n, h in enumerate(best_homes(kept, p), 1)]
     if out["cards"]:
-        out["answer"] = write_answer(text, out["cards"], out["how"])
+        out["answer"] = write_answer(text, out["cards"], out["how"], out["notes"])
     elif failed:
         out["answer"] = "I could not search the web just now, and I have no saved home that fits. Please try again in a minute."
     else:

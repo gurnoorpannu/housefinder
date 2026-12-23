@@ -15,7 +15,7 @@ from app.text import contains, squash
 from app.trace import step
 
 READ_AT_MOST = 14              # homes per question, to stay inside the free AI plan
-POINTS = {"yes": 1.0, "hint": 0.4, "no": 0.0, "not_mentioned": 0.0}
+POINTS = {"yes": 1.0, "hint": 0.4, "no": 0.0, "not_mentioned": 0.0, "not_checked": 0.0}
 
 
 class Found(BaseModel):
@@ -56,6 +56,14 @@ def _checked(f: Found, text: str) -> tuple[str, str] | None:
     return f.verdict, quote
 
 
+def _mark_unread(houses: list[dict], meanings: list[Meaning], known: dict, stamp: dict) -> None:
+    """The text has a fitting word but nobody read it. That is not the same as "not mentioned"."""
+    for h in houses:
+        for w in h["wishes"]:
+            if (h["id"], w["wish"], stamp[h["id"]]) not in known:
+                w["verdict"] = "not_checked"
+
+
 def judge(houses: list[dict], meanings: list[Meaning]) -> str | None:
     """Adds house["wishes"] = [{wish, verdict, quote}]. Returns a note for the user if the AI could not read."""
     for h in houses:
@@ -74,6 +82,8 @@ def judge(houses: list[dict], meanings: list[Meaning]) -> str | None:
                 todo = True
         if todo and len(read) < READ_AT_MOST:
             read.append(h)
+        elif todo:
+            _mark_unread([h], meanings, known, stamp)
     if not read:
         return None
     wishes = "\n".join(f"{n}. {m.wish}" for n, m in enumerate(meanings, 1))
@@ -93,7 +103,8 @@ def judge(houses: list[dict], meanings: list[Meaning]) -> str | None:
                     refused += 1
             s.note(homes_read=len(read), findings=len(answer.found), refused=refused)
     except llm.LLMError as e:
-        return f"The AI could not read the listing texts this time ({e}), so wishes are shown as not mentioned."
+        _mark_unread(read, meanings, known, stamp)
+        return f"The AI could not read {len(read)} listing text(s) this time ({e}). Their wishes are marked as not checked."
     with db.tx() as conn:
         for h in read:
             for w in h["wishes"]:

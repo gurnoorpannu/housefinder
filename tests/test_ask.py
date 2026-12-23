@@ -131,3 +131,13 @@ def test_a_home_the_ai_skipped_is_read_by_the_rules(ai, monkeypatch):
     [house] = ingest.read_documents([doc])
     row = db.row("SELECT bhk, bathrooms, city, locality FROM listings WHERE id = %s", (house,))
     assert (row["bhk"], row["bathrooms"], row["city"], row["locality"]) == (4, 5, "Delhi", None)
+
+
+def test_unread_texts_are_not_called_not_mentioned(delhi, ai):
+    import httpx
+    down = httpx.ConnectError("down")
+    ai({"city": "Delhi", "number": "rate_sqft", "meanings": [{"wish": "big washroom", "words": ["bathroom", "washroom"]}]}, *[down] * 2,
+       {"answer": "Rohini."})
+    r = ask.answer("cheap rate in Delhi and a big washroom")
+    verdicts = [c["wishes"][0]["verdict"] for c in r["cards"]]
+    assert verdicts.count("not_checked") == 3 and "not checked" in " ".join(r["notes"])
