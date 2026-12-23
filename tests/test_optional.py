@@ -197,3 +197,11 @@ def test_the_city_name_is_not_part_of_the_area(ai):
     ai({"must_have": {"city": "Mohali", "localities": ["Sector 82", "Aerocity Mohali", "Mohali"], "max_price_inr": 9500000}})
     got, _ = intent.understand("home in Sector 82 or Aerocity Mohali, max 95 lakh", [], None)
     assert got.must_have.localities == ["Sector 82", "Aerocity"]
+
+
+@pytest.mark.parametrize("areas", [["mohali"], []])
+def test_a_city_the_buyer_typed_is_never_asked_again(ai, areas):
+    """Seen for real: the AI sometimes files the city under areas, and the app then asked "Which city?"."""
+    ai({"must_have": {"bhk": [6], "localities": areas, "max_price_inr": 9500000}})
+    got, _ = intent.understand("6 bhk flat in mohali under 95 lakh", [], None)
+    assert (got.must_have.city, got.must_have.localities, got.missing_info) == ("Mohali", [], [])

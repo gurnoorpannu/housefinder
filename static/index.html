@@ -86,6 +86,7 @@ function draw(force) {
   out.append(recommendation(r.recommendation));
   if (r.houses.some(h => !h.dropped)) out.append(callPanel(r));
   for (const h of r.houses) out.append(house(h, r.recommendation));
+  if ((r.close_matches || []).length) out.append(el("h2", {}, "Closest homes if you change something"), r.close_matches.map(h => house(h, r.recommendation)).reduce((box, x) => (box.append(x), box), el("div")));
   if (r.total > r.houses.filter(h => !h.dropped).length) out.append(el("p", { class: "soft" }, "Showing the best of " + r.total + " matches."));
 }
 
@@ -130,9 +131,10 @@ function house(h, pick) {
       el("td", {}, el("q", {}, p.quote), el("br"), el("span", { class: "soft" }, p.source + ", seen " + ago(p.seen_at) + " ", safeLink(p.url, "source"))))))));
   proof.addEventListener("toggle", () => proof.open ? open.add(h.id) : open.delete(h.id));
   const value = f => { const x = h.fields.find(y => y.field === f); return x && x.value; };
-  return el("article", { class: "card" + (chosen ? " pick" : h.dropped ? " out" : "") },
+  return el("article", { class: "card" + (chosen ? " pick" : h.dropped && !h.changes ? " out" : "") },
     el("h3", {}, h.name + " ", el("span", { class: "soft" }, "house " + h.id)),
     el("p", {}, [value("price_inr") || "Price unknown", value("area_sqft"), value("floor"), h.city].filter(Boolean).join(" · ")),
+    h.changes ? el("div", { class: "note" }, el("strong", {}, "To get this home: "), h.changes.map((c, i) => i ? c[0].toLowerCase() + c.slice(1) : c).join(", and ") + ".") : null,
     el("p", {}, h.checks.concat(h.nice).map(c => [el("span", { class: "tag " + c.status, title: c.reason },
       MARK[c.status] + " " + c.label + (c.status === "unknown" ? ": unknown" : c.status === "contradicted" ? ": " + c.reason : "")), " "])),
     h.lost_because.length ? el("div", {}, el("strong", {}, h.dropped ? "Ruled out: " : "Why it is not first: "), h.lost_because.join("; ")) : null,
@@ -142,6 +144,7 @@ function house(h, pick) {
     h.merged.map(m => el("p", { class: "soft" }, "Merged with house " + m.other + " (" + m.reasons.join(", ") + "). ",
       el("button", { class: "link", onclick: async () => { await api("/api/unmerge", { listing_id: m.other }); refresh(); } }, "Separate them"))),
     el("p", { class: "soft" }, (h.fresh ? "Text last seen " : "Old: text last seen ") + ago(h.last_seen_at) + ". This does not prove it is still for sale."),
+    h.link ? el("p", {}, goTo(h.link.url), h.link.many_homes ? el("span", { class: "soft" }, " This page lists several homes. Look for: " + h.name + ".") : null) : null,
     proof);
 }
 </script>

@@ -16,6 +16,7 @@ h2 { font-size:18px; margin:0 0 8px; } h3 { font-size:16px; margin:0 0 4px; }
 input,textarea,select { width:100%; font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px; }
 textarea { min-height:120px; resize:vertical; } label { display:block; font-size:14px; margin:8px 0 4px; }
 button { font:inherit; font-weight:600; background:var(--main); color:var(--on-main); border:0; border-radius:8px; padding:10px 16px; cursor:pointer; }
+a.button { display:inline-block; font-weight:600; background:var(--main); color:var(--on-main); border-radius:8px; padding:10px 16px; text-decoration:none; }
 button.plain { background:none; color:var(--main); border:1px solid var(--line); } button:disabled { opacity:.5; cursor:default; }
 button.link { background:none; color:var(--main); padding:0; font-weight:400; text-decoration:underline; font-size:14px; }
 :focus-visible { outline:3px solid var(--main); outline-offset:2px; }

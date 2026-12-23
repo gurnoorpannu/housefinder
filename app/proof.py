@@ -16,6 +16,7 @@ from app.text import contains, squash
 # These differ from house to house, so the quote must come from this house's own part of the text.
 OWN_BLOCK_FIELDS = {"bhk", "price_inr", "area_sqft", "floor", "unit", "available"}
 LOWEST_PRICE = 5 * parse.LAKH         # a smaller "price" is a booking amount or a typing mistake
+SMALLEST_AREA = 100          # sq ft. A real listing said "14 sqft" for a 6 BHK house
 
 
 def spans(text: str, quote: str) -> list[tuple[int, int]]:
@@ -98,4 +99,6 @@ def check(claim: Claim, document: str, block: str) -> tuple[object, str | None]:
         return None, f"the text does not say this (code read {sorted(map(str, found)) or 'nothing'})"
     if field == "price_inr" and value < LOWEST_PRICE:
         return None, "too small to be the price of a house"
+    if field == "area_sqft" and value < SMALLEST_AREA:
+        return None, "too small to be the area of a house"
     return tidy(field, value), None

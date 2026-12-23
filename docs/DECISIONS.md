@@ -35,6 +35,17 @@ put, so that each fact keeps its quote and link, and SQL can compare homes with 
 - **Why keep a database at all?** Without it there is no proof to show, no merging of repeated homes, and a broker's answer would be lost.
 - **Why does the same search use a saved result for 24 hours?** The free plan is small. A different request always makes a new search.
 
+## When nothing fits: the closest homes
+
+If no home has every must-have confirmed, the page also shows the nearest homes in the same city, and what to change to get each one:
+"Raise your budget by ₹8 lakh" or "Choose 2 BHK instead of 1 BHK". If no home fits at all, code makes two more searches at the same time:
+one without the budget and one without the BHK.
+
+- **This is an exception to "an over-budget home never appears".** So these homes stand apart, under their own heading, with the broken
+  must-have in red, and are never called recommended. If a home surely fits, none of them is shown.
+- **Why does code choose them and not the AI?** "How far from the budget" is arithmetic. The advice is true by construction.
+- **Go to Listing** opens the page where the home was found. That is often a page with several homes, so the card says what to look for.
+
 ## One small agent loop, not many agents
 
 If the first search gives fewer than 5 matching homes, the AI may choose one more, different search. It has two tools: search web and finish.
@@ -139,6 +150,9 @@ accepts facts only from a piece that shows no sign of a second home. Only the ci
 
 8. The first eval with a real AI looked perfect, but the free limit had refused half of the questions and the rules had answered. Now the
    report says who answered, and the evals wait between questions.
+
+9. OLX ads run together without a separator, so a building got the price of the next ad. Comparing each shown home with its source text
+   found it; no test had. The real text is now a test.
 
 ## If this had to grow
 

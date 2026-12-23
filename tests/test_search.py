@@ -110,6 +110,7 @@ def test_first_search_is_done_by_code_and_the_second_by_the_ai(ai, saved_search)
 
 def test_agent_stops_at_the_search_limit(ai, saved_search):
     queries = saved_search()
+    add("one match", city="Mohali", bhk=3, price_inr=8000000, floor=2)       # few homes, so the AI is asked for ideas
     ai({"houses": []}, *[("search_web", {"query": f"query {i}"}) for i in range(5)])
     agent.find_houses(WANT, time.monotonic())
     assert len(queries) == MAX_WEB_SEARCHES
@@ -190,3 +191,73 @@ def test_empty_result_says_the_internet_was_searched(saved_search):
 def test_empty_result_does_not_claim_a_search_that_failed():
     r = chat.results(chat.handle_message("1 BHK in Bengaluru under 1 lakh"))["recommendation"]      # no Firecrawl key in tests
     assert "could not search the internet" in r["text"]
+
+
+# ---------- nothing fits: the closest homes ----------
+
+def close_to(text):
+    r = chat.results(chat.handle_message(text))
+    assert r["recommendation"]["kind"] == "none" and not r["houses"]
+    return [(h["name"], h["changes"]) for h in r["close_matches"]]
+
+
+def test_closest_homes_say_what_to_change():
+    add("a", city="Bengaluru", bhk=1, price_inr=5800000, building="Near Budget", floor=2)
+    add("b", city="Bengaluru", bhk=2, price_inr=4900000, building="Other Size", floor=2)
+    add("c", city="Bengaluru", bhk=3, price_inr=9000000, building="Two Changes", floor=2)
+    add("d", city="Mohali", bhk=1, price_inr=4000000, building="Other City", floor=2)
+    add("e", city="Bengaluru", bhk=1, price_inr=5500000, building="Sold", available=False)
+    assert close_to("1 BHK in Bengaluru under 50 lakh") == [
+        ("1 BHK, Near Budget", ["Raise your budget by ₹8 lakh, to ₹58 lakh"]),
+        ("2 BHK, Other Size", ["Choose 2 BHK instead of 1 BHK"]),
+        ("3 BHK, Two Changes", ["Choose 3 BHK instead of 1 BHK", "Raise your budget by ₹40 lakh, to ₹90 lakh"])]
+
+
+def test_no_near_misses_when_something_fits():
+    add("fits", city="Mohali", bhk=3, price_inr=8000000, floor=2)
+    add("too dear", city="Mohali", bhk=3, price_inr=9900000, floor=2)
+    r = chat.results(chat.handle_message("3 BHK in Mohali under 90 lakh"))
+    assert len(r["houses"]) == 1 and r["close_matches"] == []
+
+
+def test_wider_searches_only_when_nothing_fits(saved_search):
+    queries = saved_search()
+    chat.handle_message("1 BHK in Mohali under 1 lakh")
+    assert queries[0] == "1 BHK flat for sale Mohali 1 lakh"
+    assert sorted(queries[1:]) == ["1 BHK flat for sale Mohali", "flat for sale Mohali 1 lakh"]
+
+
+def test_a_listing_links_to_the_page_with_its_price(saved_search):
+    saved_search()
+    r = chat.results(chat.handle_message("3 BHK in Mohali under 90 lakh"))
+    assert r["houses"] and all(h["link"]["url"].startswith("https://") for h in r["houses"])
+
+
+def test_near_misses_are_also_shown_when_the_best_home_has_no_price():
+    """Seen for real: with a 1 lakh budget, a home without a price was "best so far" and nothing else was shown."""
+    add("no price", city="Bengaluru", bhk=1, area_sqft=600)
+    add("dear", city="Bengaluru", bhk=1, price_inr=5800000)
+    r = chat.results(chat.handle_message("1 BHK in Bengaluru under 50 lakh"))
+    assert r["recommendation"]["kind"] == "best_so_far" and len(r["houses"]) == 1
+    assert [h["changes"] for h in r["close_matches"]] == [["Raise your budget by ₹8 lakh, to ₹58 lakh"]]
+
+
+# ---------- OLX: ads run together (real texts) ----------
+
+def test_olx_building_does_not_get_the_price_of_the_next_ad():
+    assert read_web("53 1 BHK Flats for Sale in Bengaluru",
+                    "Flat at TATA NEW HAVEN, Bengaluru. Tata Nagar, Bengaluru5 days ago · 1 BHK flats are available for sale at "
+                    "Lingarjapuram. ₹ 57,99,000. 1 BHK - 1 Bathroom - 746 ...") == []
+
+
+def test_olx_glued_price_is_read():
+    [house] = read_web("1 1 BHK Flats for Sale in Whitefield",
+                       "42,00,0001 BHK - 1 Bathroom - 625 sqft. FOR SALE - 1 BHK with A Khatha, car parking near Whitefield. "
+                       "Belatur, BengaluruOct 25. 1 BHK House near ...")
+    assert (house["price_inr"], house["area_sqft"], house["locality"]) == (4200000, 625, "Whitefield")
+
+
+def test_a_very_expensive_home_is_not_called_close():
+    for i, lakh in enumerate((60, 65, 70, 1000)):
+        add(str(i), city="Bengaluru", bhk=1, price_inr=lakh * 100_000, building=f"House {i}", floor=2)
+    assert [name for name, _ in close_to("1 BHK in Bengaluru under 50 lakh")] == ["1 BHK, House 0", "1 BHK, House 1", "1 BHK, House 2"]

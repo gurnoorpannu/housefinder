@@ -1,6 +1,7 @@
 """Saves documents, houses and facts, and works out each house's current values."""
 import hashlib
 import json
+import re
 import unicodedata
 from datetime import datetime
 
@@ -26,6 +27,7 @@ def save_document_in(conn, source_type: str, text: str, url: str | None = None, 
     Phone numbers are cut out here, before anything else (the AI, traces) sees the text.
     """
     text = unicodedata.normalize("NFKC", text)       # styled letters (WhatsApp bold, "𝟗𝟎 𝐋𝐚𝐤𝐡") become normal ones
+    text = re.sub(r"(\d{1,2}(?:,\d{2})+,\d{3})(?=\d\s*BHK)", r"\1 ", text)      # OLX glues them: "42,00,0001 BHK"
     phone, masked = find_phone(text), mask_phones(text).strip()
     key = hashlib.sha256("|".join([source_type, url or "", phone or "", squash(masked)]).encode()).hexdigest()
     doc = conn.execute(
@@ -58,7 +60,7 @@ def save_house(conn, doc: dict, facts: list[dict]) -> int:
 
 FACTS_SQL = """
 SELECT f.id, coalesce(l.merged_into, l.id) AS house_id, f.listing_id, f.field, f.value, f.quote, f.seen_at,
-       d.id AS document_id, d.source_type, d.url, d.contact_phone
+       d.id AS document_id, d.source_type, d.url, d.contact_phone, d.masked_text
 FROM facts f JOIN listings l ON l.id = f.listing_id JOIN documents d ON d.id = f.document_id
 WHERE coalesce(l.merged_into, l.id) = ANY(%s) ORDER BY f.seen_at DESC, f.id DESC"""
 

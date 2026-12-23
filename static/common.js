@@ -13,6 +13,11 @@ function el(tag, props = {}, ...children) {
 function safeLink(url, text) {   // only real web links become clickable
   return /^https?:\/\//i.test(url || "") ? el("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, text) : null;
 }
+function goTo(url) {               // the same check, drawn as a button
+  const a = safeLink(url, "Go to Listing");
+  if (a) a.className = "button";
+  return a;
+}
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

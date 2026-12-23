@@ -2,8 +2,8 @@
 import psycopg
 import pytest
 
-from app import db, extract, ingest, intent, store
-from app.models import Intent
+from app import db, extract, ingest, intent, proof, store
+from app.models import Claim, Intent
 
 TEXT = "3 BHK in Palm Heights, Sector 70 Mohali. 1650 sq ft super, 3rd floor. Booking amount 5 lakh, price ₹85 lakh. Not on main road."
 
@@ -134,3 +134,8 @@ def test_city_joined_to_the_locality_is_separated(ai):
         {"field": "locality", "value": "Sector 70 Mohali", "quote": "Sector 70 Mohali"}]}]})
     [facts] = extract.houses_in([{"id": 1, "source_type": "broker_message", "masked_text": text}])[1]
     assert {f["field"]: f["value"] for f in facts if f["field"] in ("city", "locality")} == {"city": "Mohali", "locality": "Sector 70"}
+
+
+def test_an_impossible_area_is_rejected():
+    text = "6 BHK House for Sale in Sector 57 Mohali. Carpet Area. 14 sqft."
+    assert proof.check(Claim(field="area_sqft", value=14, quote="14 sqft"), text, text)[0] is None

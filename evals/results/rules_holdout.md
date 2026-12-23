@@ -1,7 +1,7 @@
 # Eval report, 2026-12-23 (held-out requests)
 
 - Read by: **simple text rules (no LLM_API_KEY, so the AI was NOT measured)**
-- Code: after commit dd75dae
+- Code: after commit 04d856a
 - Data: 15 made-up houses, 10 requests. Web search was off.
 
 | Measure | Result | Target |
@@ -13,7 +13,7 @@
 | Claims without a source, of 162 | 0 | 0 |
 | Houses read from the texts | 15/15 | |
 | Wrong facts saved | 0 | 0 |
-| Median time per message | 5 ms | |
+| Median time per message | 4 ms | |
 | Requests over 15 seconds | 0 | 0 |
 
 ## What went wrong

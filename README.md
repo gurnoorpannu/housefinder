@@ -57,6 +57,8 @@ flowchart TB
     facts --> store_search[Retrieval<br/>SQL filter on must-haves]
     store_search --> verifier[Verifier<br/>confirmed / unknown / contradicted]
     verifier --> rank[Rank and recommend]
+    verifier -->|nothing surely fits| near[Closest homes<br/>and what to change]
+    near --> user
   end
   subgraph D[Data plane: background]
     web[Firecrawl<br/>real listings, result text only] --> docs[(documents)]
@@ -83,7 +85,7 @@ Two processes run: the web app (`app/main.py`) and the worker (`app/worker.py`).
 |---|---|
 | `main.py`, `chat.py` | Web API; one buyer message from start to finish |
 | `intent.py`, `models.py` | Buyer's text to checked requirements; the shapes the AI must return |
-| `agent.py`, `retrieve.py`, `verify.py`, `rank.py` | Internet search; SQL filter; must-have checks; order and reasons |
+| `agent.py`, `retrieve.py`, `verify.py`, `rank.py`, `closest.py` | Internet search; SQL filter; must-have checks; order and reasons; near misses |
 | `connectors.py`, `web_search.py` | Where text comes from; Firecrawl with cache and rate limit |
 | `extract.py`, `proof.py`, `parse.py` | Text to houses; the proof check; reading Indian prices, floors and areas |
 | `store.py`, `ingest.py`, `resolver.py`, `events.py` | Facts; saving; merging duplicates; the queue |

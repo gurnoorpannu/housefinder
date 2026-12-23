@@ -2,7 +2,8 @@
 import time
 import uuid
 
-from app import agent, db, embeddings, intent, llm, rank, retrieve, store, trace, verify
+from app import agent, closest, db, embeddings, intent, llm, rank, retrieve, store, trace, verify
+from app.extract import is_index
 from app.models import Intent
 
 SHOW_AT_MOST = 10
@@ -56,16 +57,17 @@ def ranked(request: dict) -> tuple[Intent, list[dict], int]:
     return wants, ordered + rank.order(out, wants), total
 
 
-def nothing_found(trace_id: str) -> dict:
+def nothing_found(trace_id: str, close: bool) -> dict:
     """What to say when no home fits. It claims a search only if the trace shows one that worked."""
     web = db.row("SELECT count(*) AS searches, coalesce(sum((detail->>'results')::int), 0) AS results FROM trace_steps"
                  " WHERE trace_id = %s AND name = 'search web' AND error IS NULL", (trace_id,))
     if not web["searches"]:
         return {"kind": "none", "text": "I could not search the internet this time, so I found no home.",
                 "advice": "Please try again in a minute."}
+    ask = "The closest homes are below. Each one says what you would have to change to get it." if close \
+        else "Please change your requirements, for example a higher budget, another area or a different BHK."
     return {"kind": "none", "text": "I searched the internet and found no home that matches.",
-            "advice": f"I checked {web['results']} search results. Please change your requirements, for example a higher budget,"
-                      " another area or a different BHK."}
+            "advice": f"I checked {web['results']} search results. {ask}"}
 
 
 def results(request_id: int) -> dict | None:
@@ -83,13 +85,22 @@ def results(request_id: int) -> dict | None:
     pairs = db.rows("SELECT kept_id, other_id, decision, reasons FROM merge_log WHERE kept_id = ANY(%(i)s) OR other_id = ANY(%(i)s)"
                     " ORDER BY id", {"i": [h["id"] for h in houses]})
     pick = rank.recommend(alive, wants)
+    # A home that is only "best so far" (say, its price is not stated) may not fit in the end, so near misses help there too.
+    close = [] if pick["kind"] == "recommended" else closest.find(wants, leave_out={h["id"] for h in houses})
     if pick["kind"] == "none":
-        pick = nothing_found(request["trace_id"])
+        pick = nothing_found(request["trace_id"], bool(close))
     return out | {
         "must_have": [r.label for r in verify.rules_for(wants)],
         "nice_to_have": [verify.LABEL[f] for f in wants.nice_to_have.features] + wants.nice_to_have.wishes,
         "total": total, "recommendation": pick,
-        "houses": [as_json(h, alive[0] if alive else None, pairs) for h in houses]}
+        "houses": [as_json(h, alive[0] if alive else None, pairs) for h in houses],
+        "close_matches": [as_json(h, None, []) | {"changes": h["changes"]} for h in close]}
+
+
+def link_to(h: dict) -> dict | None:
+    """The web page this home was found on, the page with its price first. None for a pasted message."""
+    pages = [f for field in ("price_inr", *h["facts"]) for f in h["facts"].get(field, []) if f["url"]]
+    return {"url": pages[0]["url"], "many_homes": is_index(pages[0]["masked_text"])} if pages else None
 
 
 def as_json(h: dict, winner: dict | None, pairs: list[dict]) -> dict:
@@ -110,7 +121,7 @@ def as_json(h: dict, winner: dict | None, pairs: list[dict]) -> dict:
     lost = [] if winner is None or h["id"] == winner["id"] else rank.why_lost(h, winner)
     return {"id": h["id"], "name": rank.name(h), "city": h["city"], "fresh": h["fresh"], "last_seen_at": h["last_seen_at"],
             "score": h["score"], "wish_match": h.get("wish_match"), "checks": h["checks"], "nice": h["nice"], "fields": fields, "lost_because": lost,
-            "dropped": verify.dropped(h["checks"]), "has_broker_number": bool(h["broker_phone"]),
+            "dropped": verify.dropped(h["checks"]), "has_broker_number": bool(h["broker_phone"]), "link": link_to(h),
             "merged": [{"other": p["other_id"], "reasons": p["reasons"]} for p in _live_merges(h["id"], pairs)],
             "maybe_same_as": sorted({p["other_id"] if p["kept_id"] == h["id"] else p["kept_id"] for p in pairs
                                      if p["decision"] == "possible_duplicate" and h["id"] in (p["kept_id"], p["other_id"])})}

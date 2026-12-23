@@ -44,6 +44,8 @@ def ground(intent: Intent, said: str) -> tuple[Intent, list[str]]:
         if must.city not in {h.value for h in parse.find_city(said)} and must.city.lower() not in said.lower():
             removed.append(f"city {must.city}")
             must.city = None
+    if not must.city and len(typed := {h.value for h in parse.find_city(said)}) == 1:
+        must.city = typed.pop()          # the AI sometimes files "mohali" under areas; do not ask for a city the buyer typed
     for name in ("max_price_inr", "min_price_inr"):
         value = getattr(must, name)
         if value and not _says_money(said, value):

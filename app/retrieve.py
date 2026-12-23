@@ -34,6 +34,14 @@ def matching_houses(intent: Intent) -> list[dict]:
     return [h for h in found if not verify.dropped(h["checks"])]
 
 
+def in_city(intent: Intent) -> list[dict]:
+    """Every home known to be in the buyer's city, also those that break a must-have. Used only to show near misses."""
+    with db.tx() as conn:
+        rows = conn.execute("SELECT * FROM listings WHERE merged_into IS NULL AND available IS NOT FALSE AND city = %s"
+                            " ORDER BY last_seen_at DESC LIMIT 300", (intent.must_have.city,)).fetchall()
+        return with_facts(conn, rows, intent)
+
+
 def with_facts(conn, listings: list[dict], intent: Intent) -> list[dict]:
     facts = store.facts_for(conn, [x["id"] for x in listings])
     fresh_after = datetime.now(timezone.utc) - timedelta(hours=FRESH_HOURS)

@@ -26,6 +26,10 @@ _MANY = re.compile(r"\b\d[\d,]*\s*\+?\s*(?:\d\s*bhk\s*)?(?:flats|properties|apar
 _INDEX_TITLE = re.compile(r"\b(?:flats|apartments|propert(?:y|ies)|houses|villas|projects)\b|\b(?:below|under|between|within)\b", re.I)
 # Search engines join separate bits of a page with ";" or "...". Text on both sides may be about different homes.
 _JOIN = re.compile(r"\s*;\s+|\s*(?:\.{3}|…)\s*|\n+")
+# OLX runs its ads together: "...Mohaliyesterday. 3BHK Floor..." and "₹ 57,99,000 1 BHK - 1 Bathroom - 746 sqft. <title>".
+# A date ends an ad, and a price followed by "1 BHK - 1 Bathroom" starts one.
+_AD_EDGE = re.compile(r"(?:\d+\s+days?\s+ago|yesterday|today|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2})\s*[.·]\s*"
+                      r"|(?=(?:₹\s*)?(?<![\d,])\d[\d,]{5,}\.?\s+\d\s*BHK\s*-\s*\d+\s*Bath)")
 _SENTENCE = re.compile(r"(?<=[\w)])\.\s+(?=[A-Z₹\d])")
 _SECTOR = re.compile(r"\b(?:sector|sec|phase)[\s-]*\d+\w?\b", re.I)
 
@@ -66,7 +70,8 @@ def web_parts(text: str) -> list[str]:
     if not is_index(text):
         return [text] if parse.find_bhk(text) else []
     parts = []
-    for piece in _JOIN.split(text.partition("\n")[2]):       # the title describes the page, not one home
+    ads = _AD_EDGE.split(text.partition("\n")[2])            # the title describes the page, not one home
+    for piece in (p for ad in ads for p in _JOIN.split(ad)):
         while (cut := _SENTENCE.search(piece)) and many_homes(piece[:cut.start()]):
             piece = piece[cut.end():]                        # drop "Find over 100 flats in Mohali."
         if parse.find_bhk(piece) and not many_homes(piece) and not _mixed(piece):
