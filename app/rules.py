@@ -17,6 +17,7 @@ _KNOWN = re.compile(r"\b(" + "|".join(map(re.escape, KNOWN_PLACES)) + r")\b", re
 _BUILDING = re.compile(r"\b((?:(?!(?:bhk|flats?|in|at|for|near|the|available|sale|floor|new|of|and|lakhs?|cr|sector|phase|ready)\b)"
                        r"[a-z][\w']*\s+){1,2}(?:heights?|towers?|residency|apartments?|enclave|homes|greens|"
                        r"gardens?|court|castle|vista))\b", re.I)
+_IN_PLACE = re.compile(r"\b(?:located in|(?:flat|floor|apartment) in|sale in)\s+([a-z][\w ]{2,28}?)[,.]", re.I)      # how 99acres writes it
 _COUNT = {"ek": 1.0, "one": 1.0, "do": 2.0, "two": 2.0, "teen": 3.0, "three": 3.0, "char": 4.0, "chaar": 4.0, "four": 4.0}
 _ROOMS = re.compile(rf"\b(\d|{'|'.join(_COUNT)})\s+(?:kamre|kamra|kamron|rooms?|bed\s*rooms?|bhk)\b", re.I)
 _MUST = re.compile(r"\b(?:must|compulsory|mandatory|required|essential|zaroori|zaruri|jaruri|necessary|need|has to|chahiye hi|only)\b", re.I)
@@ -130,6 +131,8 @@ def read_houses(texts: list[str]) -> HouseClaims:
                     add("city", hits[0].value, part[hits[0].start:hits[0].end])
                 if (found := places(part)) and not any(c.field == "locality" for c in claims):
                     add("locality", found[0].group(0), found[0].group(0))
+                if (m := _IN_PLACE.search(part)) and not any(c.field == "locality" for c in claims):
+                    add("locality", m.group(1), m.group(1))
                 if (m := _BUILDING.search(part)) and not any(c.field == "building" for c in claims):
                     add("building", m.group(1), m.group(1))
             houses.append(HouseClaim(document=number, block=block, claims=claims))

@@ -7,8 +7,8 @@ from app.extract import is_index
 from app.models import Intent
 
 SHOW_AT_MOST = 10
-FIELD_ORDER = ["price_inr", "bhk", "area_sqft", "area_type", "floor", "city", "locality", "building", "unit", "available"]
-FIELD_LABEL = {"price_inr": "Price", "bhk": "BHK", "area_sqft": "Area", "area_type": "Area type", "floor": "Floor",
+FIELD_ORDER = ["price_inr", "rate_sqft", "bhk", "area_sqft", "area_type", "bathrooms", "floor", "city", "locality", "building", "unit", "available"]
+FIELD_LABEL = {"price_inr": "Price", "rate_sqft": "Rate", "bathrooms": "Bathrooms", "bhk": "BHK", "area_sqft": "Area", "area_type": "Area type", "floor": "Floor",
                "city": "City", "locality": "Locality", "building": "Building", "unit": "Unit", "available": "For sale"}
 
 
@@ -105,7 +105,7 @@ def link_to(h: dict) -> dict | None:
 
 def as_json(h: dict, winner: dict | None, pairs: list[dict]) -> dict:
     fields = []
-    for field in sorted(h["facts"], key=lambda f: (FIELD_ORDER.index(f) if f in FIELD_ORDER else 99, f)):
+    for field in sorted(h["facts"].keys() - {"description"}, key=lambda f: (FIELD_ORDER.index(f) if f in FIELD_ORDER else 99, f)):
         facts = h["facts"][field]
         now = store.current(facts)
         value = store.agreed(now)

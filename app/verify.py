@@ -37,6 +37,10 @@ def show(field: str, value) -> str:
         return f"{value:g} BHK"
     if field == "area_sqft":
         return f"{value:,.0f} sq ft"
+    if field == "rate_sqft":
+        return f"₹{value:,.0f} per sq ft"
+    if field == "bathrooms":
+        return f"{value:g} bathroom" + ("s" if value != 1 else "")
     if field == "available":
         return "available" if value else "not available"
     if isinstance(value, bool):

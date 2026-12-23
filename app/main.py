@@ -9,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from app import calls, chat, connectors, db, providers, resolver, twilio_call
+from app import ask, calls, chat, connectors, db, providers, resolver, twilio_call
 from app.config import settings
 
 STATIC = Path(__file__).parent.parent / "static"
@@ -39,6 +39,11 @@ def page(name: str) -> FileResponse:
 
 @app.get("/")
 def home():
+    return page("chat.html")
+
+
+@app.get("/search")
+def filter_search():
     return page("index.html")
 
 
@@ -57,6 +62,11 @@ def style():
 class Message(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     chat_id: str | None = Field(None, max_length=64)
+
+
+@app.post("/api/ask")
+def new_question(body: Message):
+    return ask.answer(body.text, body.chat_id)
 
 
 @app.post("/api/requests")

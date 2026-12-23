@@ -177,3 +177,31 @@ CREATE TABLE IF NOT EXISTS listing_vectors (
     embedding  vector NOT NULL
 );
 ALTER TABLE requests ADD COLUMN IF NOT EXISTS wish_vector vector;
+
+-- ============ CHAT OVER 99ACRES LISTINGS ============
+
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS bathrooms INT;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS rate_sqft INT;        -- rupees per sq ft, as the listing states it
+
+-- One row per question in the chat. "compare the first two" looks at the cards of the row before.
+CREATE TABLE IF NOT EXISTS asks (
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    chat_id    TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    answer     TEXT NOT NULL,
+    cards      JSONB NOT NULL,
+    trace_id   TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS asks_chat ON asks (chat_id, id);
+
+-- What the AI found about a vague wish ("big washroom") in one home's text. The quote was checked by code.
+CREATE TABLE IF NOT EXISTS wish_checks (
+    listing_id BIGINT NOT NULL REFERENCES listings(id),
+    wish       TEXT NOT NULL,
+    text_hash  TEXT NOT NULL,        -- the text that was read; a changed text is read again
+    verdict    TEXT NOT NULL CHECK (verdict IN ('yes', 'hint', 'no', 'not_mentioned')),
+    quote      TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (listing_id, wish),
+    CHECK (verdict = 'not_mentioned' OR quote <> '')
+);

@@ -26,6 +26,7 @@ class Settings:
     llm_reasoning_effort: str = os.getenv("LLM_REASONING_EFFORT", "low")
     embedding_model: str = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
     firecrawl_api_key: str = field(default=os.getenv("FIRECRAWL_API_KEY", ""), repr=False)
+    search_site: str = os.getenv("SEARCH_SITE", "99acres.com")       # only homes from this website; empty = the whole web
     searches_per_minute: int = int(os.getenv("SEARCHES_PER_MINUTE", "10"))
     call_provider: str = os.getenv("CALL_PROVIDER", "simulated")
     allowed_test_numbers: frozenset[str] = _numbers()

@@ -47,6 +47,21 @@ uv run pytest
 uv run python -m evals.run
 ```
 
+## The chat: any question, not only filters
+
+The first page is a chat over homes on 99acres. "Cheap sq ft rate and a big washroom", "which area is cheapest per sq ft?" and
+"good for my old parents" all go through the same steps, with no special code for each question:
+
+1. **Plan (AI):** limits, what to group by, which number to compare, and what to look for in the texts (`plan.py`).
+2. **Search (code):** two Firecrawl searches limited to 99acres. Only result titles and descriptions are read, never the site's pages.
+3. **Calculate (code):** filter, group, middle value per area, sort (`ask.py`).
+4. **Meaning (AI + code):** the AI reads the texts and must copy the words that prove a wish. Code checks the quote (`meanings.py`).
+5. **Answer (AI + code):** an answer with a number that is not in the data is thrown away, and code writes the answer instead.
+
+The older filter search and "paste a listing" are at `/search`. Limits: result texts are short, so many homes say nothing about a wish;
+a question needs up to 4 AI calls, and the free Groq plan allows 100 a day (then Gemini answers); the chat has unit tests and was tried on
+a few real Delhi questions, but it has **no accuracy eval yet**.
+
 ## Architecture
 
 ```mermaid
@@ -83,6 +98,7 @@ Two processes run: the web app (`app/main.py`) and the worker (`app/worker.py`).
 
 | File | What it does |
 |---|---|
+| `ask.py`, `plan.py`, `meanings.py` | The chat: runs the plan; AI question plan; wishes with quoted proof |
 | `main.py`, `chat.py` | Web API; one buyer message from start to finish |
 | `intent.py`, `models.py` | Buyer's text to checked requirements; the shapes the AI must return |
 | `agent.py`, `retrieve.py`, `verify.py`, `rank.py`, `closest.py` | Internet search; SQL filter; must-have checks; order and reasons; near misses |

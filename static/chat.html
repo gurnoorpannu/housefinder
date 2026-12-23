@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>House Finder chat</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><h1>House Finder</h1><span class="soft">Ask anything about homes on 99acres.</span><a href="/search">Search with filters, or paste a listing</a></header>
+<main class="single">
+  <div id="log" aria-live="polite">
+    <div class="card" id="hello"><h2>What would you like to know?</h2>
+      <p class="soft">Say your city, and ask the way you would ask a friend.</p>
+      <p id="ideas"></p></div>
+  </div>
+  <form id="ask" class="card ask">
+    <label for="text">Your question</label>
+    <div class="row"><input id="text" maxlength="2000" required autocomplete="off"><button id="go">Ask</button></div>
+    <p class="soft" id="hint" role="status"></p>
+  </form>
+</main>
+<script src="/common.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let chatId = null;
+const IDEAS = ["I am in Delhi, I need a cheap sq ft rate and a big washroom", "Which area in Delhi has a cheap sq ft rate?", "2 BHK in Delhi that is good for my old parents"];
+for (const t of IDEAS) $("ideas").append(el("button", { type: "button", class: "plain idea", onclick: () => { $("text").value = t; $("ask").requestSubmit(); } }, t));
+
+$("ask").addEventListener("submit", async e => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (!text || $("go").disabled) return;
+  $("go").disabled = true; $("text").value = ""; $("hint").textContent = "Searching 99acres and reading the listings. This can take up to 20 seconds.";
+  $("hello").hidden = true;
+  $("log").append(el("p", { class: "said" }, "You: " + text));
+  try {
+    const r = await api("/api/ask", { text, chat_id: chatId });
+    chatId = r.chat_id; $("hint").textContent = "";
+    const box = reply(r); $("log").append(box); box.scrollIntoView({ block: "start", behavior: "smooth" });
+  } catch (err) { $("hint").textContent = err.message; $("text").value = text; }
+  $("go").disabled = false; $("text").focus({ preventScroll: true });
+});
+
+const WISH = { yes: ["confirmed", "✓"], hint: ["unknown", "~"], no: ["contradicted", "✕"], not_mentioned: ["unknown", "?"] };
+const SAYS = { yes: "", hint: " (only a hint)", no: " (the listing says no)", not_mentioned: ": not mentioned, ask the seller" };
+
+function reply(r) {
+  return el("section", { class: "reply" },
+    el("div", { class: "card pick" }, el("p", { class: "answer" }, r.answer),
+      r.how ? el("p", { class: "soft" }, "How I worked it out: " + r.how + ". ", el("a", { href: "/trace/" + r.trace_id, target: "_blank" }, "See each step")) : null),
+    r.notes.map(n => el("div", { class: "note" }, n)),
+    r.cards.map(c => el("article", { class: "card" },
+      el("h3", {}, c.number + ". " + c.name),
+      el("p", {}, c.facts.concat(c.city || []).join(" · ")),
+      c.area_type ? el("p", { class: "soft" }, "Measured on " + c.area_type + " area. Rates on carpet area look higher than rates on built-up area.") : null,
+      c.unknown.map(u => el("span", { class: "tag unknown" }, "? " + u + ": not stated")),
+      c.wishes.map(w => el("p", {}, el("span", { class: "tag " + WISH[w.verdict][0] }, WISH[w.verdict][1] + " " + w.wish + SAYS[w.verdict]), w.quote ? [" ", el("q", {}, w.quote)] : null)),
+      c.text ? el("details", {}, el("summary", {}, "What 99acres says"), el("p", { class: "soft" }, c.text)) : null,
+      c.url ? el("p", {}, goTo(c.url), c.many_homes ? el("span", { class: "soft" }, " This page lists several homes. Look for: " + c.name + ".") : null) : null)));
+}
+</script>
+</body>
+</html>

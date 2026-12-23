@@ -10,6 +10,7 @@ BASE = os.getenv("TEST_DATABASE_SERVER", "postgresql://housefinder:housefinder@1
 os.environ["DATABASE_URL"] = f"{BASE}/housefinder_test"
 for name in ("LLM_API_KEY", "LLM_BACKUP_API_KEY", "FIRECRAWL_API_KEY", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "ALLOWED_TEST_NUMBERS"):
     os.environ[name] = ""          # set before app.config loads .env, so real keys are never used
+os.environ["SEARCH_SITE"] = ""       # saved results come from several websites; tests of the limit set it themselves
 os.environ["CALL_PROVIDER"] = "simulated"
 
 from app import db, llm, web_search  # noqa: E402

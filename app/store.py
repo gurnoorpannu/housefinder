@@ -6,6 +6,7 @@ import unicodedata
 from datetime import datetime
 
 from app import db
+from app.config import settings
 from app.parse import clean_place
 from app.text import find_phone, mask_phones, squash
 
@@ -13,7 +14,8 @@ from app.text import find_phone, mask_phones, squash
 SOURCE_RANK = {"call_transcript": 4, "broker_message": 3, "pasted_listing": 2, "web_search": 1}
 SOURCE_NAME = {"call_transcript": "Broker call", "broker_message": "Broker message",
                "pasted_listing": "Pasted listing", "web_search": "Web search"}
-COLUMNS = ("city", "locality", "building", "unit", "bhk", "area_sqft", "area_type", "price_inr", "floor", "available")
+COLUMNS = ("city", "locality", "building", "unit", "bhk", "area_sqft", "area_type", "price_inr", "floor", "available",
+           "rate_sqft", "bathrooms")
 
 
 def save_document(source_type: str, text: str, url: str | None = None, seen_at: datetime | None = None) -> dict:
@@ -62,13 +64,14 @@ FACTS_SQL = """
 SELECT f.id, coalesce(l.merged_into, l.id) AS house_id, f.listing_id, f.field, f.value, f.quote, f.seen_at,
        d.id AS document_id, d.source_type, d.url, d.contact_phone, d.masked_text
 FROM facts f JOIN listings l ON l.id = f.listing_id JOIN documents d ON d.id = f.document_id
-WHERE coalesce(l.merged_into, l.id) = ANY(%s) ORDER BY f.seen_at DESC, f.id DESC"""
+WHERE coalesce(l.merged_into, l.id) = ANY(%s)
+  AND (d.source_type <> 'web_search' OR %s = '' OR d.url LIKE '%%://' || %s || '/%%' OR d.url LIKE '%%://%%.' || %s || '/%%') ORDER BY f.seen_at DESC, f.id DESC"""
 
 
 def facts_for(conn, house_ids: list[int]) -> dict[int, dict[str, list[dict]]]:
     """house id -> field -> facts, newest first, including facts from merged duplicates."""
     out: dict[int, dict[str, list[dict]]] = {i: {} for i in house_ids}
-    for f in conn.execute(FACTS_SQL, (house_ids,)).fetchall():
+    for f in conn.execute(FACTS_SQL, (house_ids, *[settings.search_site] * 3)).fetchall():
         out[f["house_id"]].setdefault(f["field"], []).append(f)
     return out
 

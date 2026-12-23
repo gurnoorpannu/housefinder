@@ -44,6 +44,7 @@ def in_city(intent: Intent) -> list[dict]:
 
 def with_facts(conn, listings: list[dict], intent: Intent) -> list[dict]:
     facts = store.facts_for(conn, [x["id"] for x in listings])
+    listings = [x for x in listings if facts[x["id"]]]       # no facts left = it was only on another website
     fresh_after = datetime.now(timezone.utc) - timedelta(hours=FRESH_HOURS)
     return [{**x, "facts": facts[x["id"]], "fresh": x["last_seen_at"] >= fresh_after,
              "checks": verify.check_house(intent, facts[x["id"]]),

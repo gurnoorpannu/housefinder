@@ -68,9 +68,12 @@ def search_web(*queries: str) -> dict:
     """Several queries are searched at the same time and read together."""
     with ThreadPoolExecutor(len(queries)) as pool:       # copy_context: so that the threads write to this request's trace
         found = [pool.submit(contextvars.copy_context().run, _fetch, q) for q in queries]
-    ids = sorted({i for f in found for i in f.result()})
+    failed = [f.exception() for f in found if f.exception()]
+    if len(failed) == len(found):
+        raise failed[0]
+    ids = sorted({i for f in found if not f.exception() for i in f.result()})      # one slow search must not lose the other
     saved = ingest.read_documents(ids, buyer_waiting=True)       # read now, because the buyer is waiting
-    return {"results": len(ids), "single_houses_added": len(set(saved))}
+    return {"results": len(ids), "single_houses_added": len(set(saved))} | ({"searches_failed": len(failed)} if failed else {})
 
 
 def find_houses(intent: Intent, started: float) -> list[str]:

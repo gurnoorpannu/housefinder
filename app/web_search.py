@@ -5,6 +5,7 @@ We never open the result pages. Property portals do not allow scraping, so:
   - "highlights" is false. It is on by default and returns excerpts of the page itself.
 """
 from datetime import datetime
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -12,6 +13,7 @@ from app import db
 from app.config import FRESH_HOURS, settings
 from app.text import mask_phones, squash
 
+TIMEOUT = 12       # seconds; on a slow day a search takes 8
 URL = "https://api.firecrawl.dev/v2/search"
 
 
@@ -20,16 +22,21 @@ class SearchUnavailable(Exception):
 
 
 def _fetch(query: str) -> list[dict]:
-    r = httpx.post(URL, timeout=8, headers={"Authorization": f"Bearer {settings.firecrawl_api_key}"},
+    r = httpx.post(URL, timeout=TIMEOUT, headers={"Authorization": f"Bearer {settings.firecrawl_api_key}"},
                    json={"query": query, "limit": 10, "sources": ["web"], "country": "IN", "highlights": False})
     r.raise_for_status()
     return [{"url": x["url"], "title": x.get("title") or "", "description": x.get("description") or ""}
             for x in (r.json().get("data") or {}).get("web") or [] if x.get("url")]
 
 
+def from_site(url: str) -> bool:
+    host, site = urlsplit(url).hostname or "", settings.search_site
+    return not site or host == site or host.endswith("." + site)
+
+
 def search(query: str) -> tuple[list[dict], datetime, bool]:
     """Returns (results, when the search really ran, whether it came from the cache)."""
-    query = mask_phones(query)[:300]
+    query = (f"site:{settings.search_site} " if settings.search_site else "") + mask_phones(query)[:300]
     key = squash(query)
     with db.tx() as conn:
         # The lock makes "count, then insert" safe when the web app and worker search together.
@@ -49,7 +56,7 @@ def search(query: str) -> tuple[list[dict], datetime, bool]:
         saved = conn.execute(
             "INSERT INTO searches (query_key) VALUES (%s) RETURNING id, requested_at", (key,)).fetchone()
     try:
-        results = _fetch(query)
+        results = [r for r in _fetch(query) if from_site(r["url"])]      # do not rely on "site:" alone
     except httpx.HTTPStatusError as e:
         raise SearchUnavailable(f"Web search failed (error {e.response.status_code}).") from e
     except httpx.HTTPError as e:

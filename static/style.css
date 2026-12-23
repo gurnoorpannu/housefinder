@@ -32,3 +32,5 @@ th { min-width:110px; overflow-wrap:normal; }
 q { font-style:italic; } details summary { cursor:pointer; color:var(--main); margin-top:8px; }
 .part { border-bottom:1px solid var(--line); padding:8px 0 16px; margin-bottom:12px; }
 .old { opacity:.65; } .said { font-weight:600; margin:0 0 12px; }
+.answer { font-size:17px; } .idea { display:block; width:100%; text-align:left; font-weight:400; margin:0 0 8px; } .ask { position:sticky; bottom:0; }
+article .tag { margin-right:6px; }

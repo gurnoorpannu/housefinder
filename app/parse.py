@@ -86,7 +86,7 @@ def find_price(text: str, asking_only: bool = True) -> list[Hit]:
 # ---------- BHK ----------
 
 _BHK = re.compile(r"((?:\d(?:\.5)?\s*(?:,|/|&|and|or|to|-|ya)\s*)*)(?<![\d.])(\d(?:\.5)?)\s*(?:\+\s*\d\s*)?-?\s*"
-                  r"(?:bhks?|bed\s*rooms?|bed\b)", re.I)
+                  r"(?:bhks?|(?:(?:spacious|large|big|good|premium|luxury|size[d]?)\s+){0,3}bed\s*rooms?|bed\b)", re.I)
 
 
 def find_bhk(text: str) -> list[Hit]:
@@ -109,7 +109,7 @@ def find_area(text: str) -> list[Hit]:
     hits = []
     for m in _AREA.finditer(text):
         before, after = _clause_before(text, m.start()), _clause_after(text, m.end())
-        if re.search(r"(?:₹|@|rs\.?)\s*$", before) or re.search(r"\d\s*(?:-|–|to)\s*$", before) \
+        if re.search(r"\bplot\b", before) or re.match(r"\W*plot\b", after) or re.search(r"(?:₹|@|rs\.?)\s*$", before) or re.search(r"\d\s*(?:-|–|to)\s*$", before) \
                 or re.match(r"\s*(?:-|–|to)\s*\d", after):
             continue
         factor = 1 if m["ft"] else 9 if m["yd"] else 10.764
@@ -127,6 +127,31 @@ def area_type(quote: str) -> str | None:
     elif re.search(r"\bbuilt[\s-]*up\b|\bcovered\b", q):
         found.add("built_up")
     return found.pop() if len(found) == 1 else None
+
+
+# ---------- price per square foot, bathrooms ----------
+
+_RATE = re.compile(rf"(?:₹|\brs\.?|@)?\s*(?<![\d.,])(?P<n>{NUM})\s*(?P<k>k|l|lakhs?|lacs?)?\s*(?:/|per\b)\s*-?\s*"
+                   r"(?:(?P<ft>sq\.?\s*(?:ft|feet|foot)|sft|square\s*f(?:ee|oo)t)|(?P<yd>sq\.?\s*y(?:ar)?ds?|gaj)|(?P<m>sq\.?\s*m))", re.I)
+
+
+def find_rate(text: str) -> list[Hit]:
+    """Price per square foot. "₹53,750 /sqyd" is divided by 9. An area's average is not this home's rate."""
+    hits = []
+    for m in _RATE.finditer(text):
+        if re.search(r"averag|\bavg|around|hover|trend", _clause_before(text, m.start(), 40)):
+            continue
+        unit = {"k": 1000, "l": LAKH}.get((m["k"] or " ")[0].lower(), 1)
+        hits.append(Hit(int(round(_num(m["n"]) * unit / (1 if m["ft"] else 9 if m["yd"] else 10.764))), m.start(), m.end()))
+    return hits
+
+
+_BATH = re.compile(r"(?<![\d.,])(\d{1,2})\s*(?:(?:newly|renovated|modern|big|large|spacious|luxury|luxurious|attached|full|western)\s+){0,3}"
+                   r"(?:bath\s*rooms?|baths?|wash\s*rooms?|toilets?)\b", re.I)
+
+
+def find_bathrooms(text: str) -> list[Hit]:
+    return [Hit(int(m.group(1)), m.start(), m.end()) for m in _BATH.finditer(text) if 1 <= int(m.group(1)) <= 12]
 
 
 # ---------- floor ----------
@@ -281,7 +306,8 @@ def find_in_answer(field: str, answer: str) -> set:
 
 # ---------- one entry point ----------
 
-NUMBER_FINDERS = {"price_inr": find_price, "bhk": find_bhk, "area_sqft": find_area, "floor": find_floor}
+NUMBER_FINDERS = {"price_inr": find_price, "bhk": find_bhk, "area_sqft": find_area, "floor": find_floor,
+                  "rate_sqft": find_rate, "bathrooms": find_bathrooms}
 PLACE_FIELDS = ("city", "locality", "building", "unit")
 FIELDS = (*PLACE_FIELDS, *NUMBER_FINDERS, "available", *FEATURES)
 

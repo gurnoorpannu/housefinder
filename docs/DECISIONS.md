@@ -35,6 +35,18 @@ put, so that each fact keeps its quote and link, and SQL can compare homes with 
 - **Why keep a database at all?** Without it there is no proof to show, no merging of repeated homes, and a broker's answer would be lost.
 - **Why does the same search use a saved result for 24 hours?** The free plan is small. A different request always makes a new search.
 
+## Smart questions: a plan, not filters and not SQL
+
+Filters cannot answer "which area is cheap per sq ft?" or "good for my old parents". So the AI turns a question into a small plan:
+limits + group by + number to compare + meanings to look for. Code checks the plan and runs it.
+
+- **Why not let the AI write SQL?** It can do more, but a wrong query still returns a confident answer, and it is harder to check.
+- **Why not give all texts to the AI?** It is poor at arithmetic, costs more, and can invent numbers. Code does every calculation.
+- **Why not only vectors?** Similar meaning is not proof: "3 bathrooms" is close to "big bathroom" but does not say it.
+- **Why only search text from 99acres?** The site refuses automated requests and I found no public listings API. The "Pull API" document
+  online returns enquiries for a seller's own listings, not homes to search.
+- **An area needs 3 homes, or an average stated by 99acres,** before it can win. One cheap listing says little about an area.
+
 ## When nothing fits: the closest homes
 
 If no home has every must-have confirmed, the page also shows the nearest homes in the same city, and what to change to get each one:
